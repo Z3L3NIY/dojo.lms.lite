@@ -1,0 +1,42 @@
+rules:
+  - id: nextjs-redirect-from-request-query
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Validate the requested redirect target against an allowlist before redirecting.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST.nextUrl.searchParams.get(...)
+          - pattern: new URL($REQUEST.url).searchParams.get(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - metavariable-regex:
+                      metavariable: $REDIRECT
+                      regex: ^(redirect|permanentRedirect)$
+                  - pattern-either:
+                      - patterns:
+                          - pattern-inside: |
+                              import { $REDIRECT } from "next/navigation";
+                              ...
+                          - pattern: $REDIRECT($TARGET, ...)
+                      - patterns:
+                          - pattern-inside: |
+                              import { $REDIRECT as $ALIAS } from "next/navigation";
+                              ...
+                          - pattern: $ALIAS($TARGET, ...)
+              - patterns:
+                  - pattern-inside: |
+                      import { NextResponse } from "next/server";
+                      ...
+                  - pattern: NextResponse.redirect($TARGET, ...)
+          - focus-metavariable: $TARGET
+  - id: nextjs-image-local-ip-enabled
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Keep local IP access disabled in the Next.js Image Optimization API.
+    paths:
+      include:
+        - next.config.ts
+    pattern: "({ ..., images: { ..., dangerouslyAllowLocalIP: true, ... }, ... })"
