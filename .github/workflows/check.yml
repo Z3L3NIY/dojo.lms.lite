@@ -122,21 +122,26 @@ jobs:
     name: Static security analysis
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      SEMGREP_IMAGE: semgrep/semgrep:1.156.0@sha256:a3d49dc967b8534a6a76628e50c51cbfe33eb7195dc2feab1fdc0f100852c8ef
     steps:
-      - id: checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Pull Semgrep with anonymous fallback for Docker Hub
+        id: image
+        run: |
+          docker pull "$SEMGREP_IMAGE" || docker --config "$(mktemp -d)" pull "$SEMGREP_IMAGE"
       - name: Run local Semgrep rules
         run: |
           docker run --rm --network none -v "$PWD:/src:ro" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            semgrep/semgrep:1.156.0@sha256:a3d49dc967b8534a6a76628e50c51cbfe33eb7195dc2feab1fdc0f100852c8ef \
+            "$SEMGREP_IMAGE" \
             semgrep scan --strict --error --metrics=off --disable-version-check \
             --disable-nosem --config .github/semgrep.yml src
 
       - name: Run Next.js, React and TypeScript rules
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         shell: bash
         run: |
           rules_dir=$(mktemp -d "$RUNNER_TEMP/semgrep-rules.XXXXXX")
@@ -149,7 +154,7 @@ jobs:
 
           docker run --rm --network none -v "$PWD:/src:ro" -v "$rules_dir:/rules:ro" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            semgrep/semgrep:1.156.0@sha256:a3d49dc967b8534a6a76628e50c51cbfe33eb7195dc2feab1fdc0f100852c8ef \
+            "$SEMGREP_IMAGE" \
             semgrep scan --strict --error --metrics=off --disable-version-check --disable-nosem --no-rewrite-rule-ids \
             --config .github/semgrep-nextjs.yml --config /rules/react.yml --config /rules/typescript.yml \
             src next.config.ts
