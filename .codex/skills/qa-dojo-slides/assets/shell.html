@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="uk" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>QA Dojo — {{TITLE}}</title>
+<style>
+/* QA Dojo/tokens.css — embedded subset */
+:root, [data-theme="light"] {
+  --bg: oklch(0.99 0.003 250);
+  --bg-2: oklch(0.975 0.005 250);
+  --bg-3: oklch(0.955 0.008 250);
+  --fg: oklch(0.18 0.02 260);
+  --fg-2: oklch(0.42 0.02 260);
+  --fg-3: oklch(0.6 0.015 260);
+  --border: oklch(0.9 0.01 255);
+  --border-strong: oklch(0.82 0.015 255);
+  --primary: oklch(0.546 0.245 262.88);
+  --primary-ink: oklch(0.398 0.215 265.33);
+  --primary-soft: oklch(0.96 0.025 258);
+  --primary-fg: #ffffff;
+  --success: oklch(0.64 0.16 150);
+  --destructive: oklch(0.6 0.2 25);
+  --code-bg: #f6f8fa;
+}
+[data-theme="dark"] {
+  --bg: oklch(0.16 0.015 260);
+  --bg-2: oklch(0.205 0.018 260);
+  --bg-3: oklch(0.24 0.02 260);
+  --fg: oklch(0.97 0.005 250);
+  --fg-2: oklch(0.75 0.015 255);
+  --fg-3: oklch(0.58 0.02 258);
+  --border: oklch(1 0 0 / 0.08);
+  --border-strong: oklch(1 0 0 / 0.16);
+  --primary: oklch(0.68 0.2 260);
+  --primary-ink: oklch(0.78 0.16 258);
+  --primary-soft: oklch(0.28 0.08 260);
+  --primary-fg: oklch(0.14 0.02 260);
+  --success: oklch(0.64 0.16 150);
+  --destructive: oklch(0.704 0.191 22.216);
+  --code-bg: #0d1117;
+}
+:root {
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 100px;
+  --duration-fast: 0.15s;
+  --duration-base: 0.2s;
+  --duration-slow: 0.3s;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --text-body: 400 14px/1.55 var(--font-sans);
+}
+
+/* QA Dojo. The base tokens and logo are embedded for offline playback. */
+:root {
+  --success-bg:color-mix(in oklab,var(--success) 14%,transparent);
+  --error-bg:color-mix(in oklab,var(--destructive) 10%,transparent);
+  --marker:color-mix(in oklab,var(--primary) 20%,transparent);
+  --trace:color-mix(in oklab,var(--fg-3) 70%,var(--bg-2));
+
+  color-scheme:light
+}
+:root[data-theme="dark"]{color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;font:var(--text-body);-webkit-font-smoothing:antialiased}
+body,#diagram{transition:background-color var(--duration-base),color var(--duration-base)}
+button{font:inherit;color:inherit;border:1px solid transparent;border-radius:var(--radius-sm);background:none;padding:0;cursor:pointer;touch-action:manipulation;transition:color var(--duration-fast),background var(--duration-fast),border-color var(--duration-fast),filter var(--duration-fast)}
+button:focus-visible{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
+button:hover{background:var(--bg-2);color:var(--fg)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.5;pointer-events:none}
+button svg{display:block;width:1.25em;height:1.25em;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#frame{container-type:inline-size;width:min(100vw,177.778vh);width:min(100vw,177.778dvh)}
+main{
+  height:56.25cqw;padding:0 2.65cqw;display:grid;
+  grid-template-rows:4.25cqw 4.25cqw 8.5cqw 3.1cqw 23.85cqw 4.2cqw 4.2cqw 3.9cqw;
+}
+header,.row,footer,.meta,.stepbar,.controls,nav,.brand,.run,.eyebrow,.section-title,.context{display:flex;align-items:center}
+header,footer,.meta,.row,.stepbar{justify-content:space-between}
+header,footer,.meta,.row,.stepbar{font:400 1cqw/1.4 var(--font-mono);color:var(--fg-3)}
+header{border-bottom:1px solid var(--border)}
+.brand{color:var(--fg);font:600 1.32cqw/1.25 var(--font-sans);letter-spacing:-.02em;gap:.66cqw}
+.brand img{display:block;width:auto;height:1.97cqw}
+.context{gap:1.3cqw;color:var(--fg-2)}
+.context span{color:var(--fg-3)}
+#theme{display:grid;place-items:center;width:2.32cqw;height:2.32cqw}
+[data-theme=dark] .moon,[data-theme=light] .sun{display:none}
+.row{align-self:end;height:3.6cqw}
+.eyebrow{letter-spacing:.04em;text-transform:uppercase;gap:.58cqw}
+.eyebrow::before{content:"";height:1px;width:1.27cqw;background:currentColor;opacity:.5}
+.eyebrow b,.section-title::before{font:600 1em/1 var(--font-mono);color:var(--primary)}
+.run{justify-content:center;gap:.55cqw;color:var(--primary-fg);background:var(--primary);padding:.64cqw 1.25cqw;font:500 1.1cqw/1.35 var(--font-sans)}
+.run svg{width:1.05em;height:1.05em}
+.run:hover{filter:brightness(1.08);color:var(--primary-fg);background:var(--primary)}
+.hero{display:grid;grid-template-columns:1fr 32%;align-items:center;gap:2cqw}
+h1{font:600 3.55cqw/1.1 var(--font-sans);letter-spacing:-.03em;margin:0;padding-block:.07em}
+h1 span{display:block;width:fit-content;background:linear-gradient(180deg,transparent 62%,var(--marker) 62%);padding:0 .04em;margin-left:-.04em}
+p,h2{margin:0}
+#summary{font:400 1.41cqw/1.5 var(--font-sans);color:var(--fg-2);text-wrap:pretty}
+.meta{font-size:.98cqw}
+.section-title{font:600 1.24cqw/1.3 var(--font-sans);letter-spacing:-.02em;color:var(--fg);gap:.55cqw}
+.section-title::before{content:"//"}
+#detail{color:var(--fg-2)}
+#report{color:var(--primary);font-weight:600;padding:.25cqw .5cqw}
+#report:hover{background:var(--primary-soft);color:var(--primary-ink)}
+#diagram{border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;background:var(--bg-2)}
+#scene{height:100%;width:100%;display:block;cursor:pointer;user-select:none;touch-action:manipulation}
+#caption{display:flex;align-items:center;font:500 1.57cqw/1.35 var(--font-sans);letter-spacing:-.015em;color:var(--fg)}
+#caption::before{content:"→";margin-right:.78cqw;color:var(--primary);font:600 1.23em/1 var(--font-mono)}
+.stepbar{align-self:start;height:3.4cqw;gap:1cqw}
+nav{gap:.41cqw;margin-left:-.47cqw}
+nav button{display:inline-flex;align-items:center;gap:.55cqw;padding:.55cqw .47cqw;white-space:nowrap;font:400 .96cqw/1.4 var(--font-mono);letter-spacing:.04em;text-transform:uppercase}
+nav button[aria-current="step"]{color:var(--fg)}
+nav button b{font:500 .9cqw/1 var(--font-mono);display:grid;place-items:center;border-radius:50%;width:1.8cqw;aspect-ratio:1;border:1px solid var(--border-strong);color:var(--fg-2)}
+nav button[aria-current="step"] b{background:var(--primary);border-color:var(--primary);color:var(--primary-fg)}
+nav button.done b{color:var(--success);border-color:transparent;background:var(--success-bg)}
+nav button.failed b{color:var(--destructive);border-color:transparent;background:var(--error-bg)}
+nav button.done,nav button.failed{color:var(--fg-2)}
+nav button:hover{color:var(--fg)}
+.sep{width:1.6cqw;height:1px;background:var(--border-strong)}
+.hint{font:400 .93cqw/1.62 var(--font-mono);text-align:right}
+footer{border-top:1px solid var(--border);font-size:.96cqw}
+.controls{gap:1cqw;color:var(--fg-2)}
+.controls button{height:2.45cqw;width:2.45cqw;display:grid;place-items:center}
+#page{color:var(--fg-2);letter-spacing:.03em}
+#full{margin-right:.6cqw}
+#scene text{fill:currentColor;font:500 20px var(--font-mono);letter-spacing:-.02em}
+#scene .name{font:600 25px var(--font-sans);letter-spacing:-.02em}
+#scene .small{font-size:18px}
+#scene .big{font-size:36px;font-weight:700}
+#scene .large{font-size:26px;font-weight:600}
+#scene .status{font-weight:600}
+#scene .pulse{animation:pulse 2.6s ease-in-out infinite}
+#scene .arrive{animation:arrive var(--duration-slow) ease-out both}
+#scene .pointer path{animation:click 3.8s ease-in-out infinite}
+#scene .newButton{animation:buttonLight 3.8s ease-in-out infinite}
+#scene .spinner{transform-box:fill-box;transform-origin:center;animation:turn 2.3s linear infinite}
+#scene .sweep{animation:sweep 2s linear infinite}
+#scene [data-stage]:hover .name{fill:var(--primary)}
+#scene .swing{animation:unlock .65s cubic-bezier(.19,.85,.26,1) both}
+@keyframes unlock{from{transform:translateY(17px)}to{transform:translateY(0)}}
+@keyframes click{0%,100%{transform:translate(16px,9px)}36%,75%{transform:translate(0,0)}48%{transform:scale(.84)}}
+@keyframes buttonLight{0%,36%,72%,100%{fill:var(--primary-soft)}48%{fill:var(--marker)}}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.52}}
+@keyframes arrive{from{opacity:.35;transform:translateY(5px)}}
+@keyframes sweep{from{stroke-dashoffset:80}to{stroke-dashoffset:0}}
+@keyframes enter{from{opacity:.3;transform:translateY(.46cqw)}}
+.enter{animation:enter var(--duration-slow) ease-out}
+@media(max-aspect-ratio:1/1){
+  body{align-items:start}
+  main{height:auto;min-height:100svh;padding:4vw;display:flex;flex-direction:column;justify-content:center;gap:3.5vw}
+  header,.row,.meta,.stepbar,footer{font-size:3vw}
+  header{padding-bottom:2vw}.brand{font-size:4vw;gap:1.7vw}.brand img{height:6.5vw}
+  .context{gap:1.8vw}#theme{height:8vw;width:8vw}
+  .row{height:auto;width:100%}.run{gap:1.5vw;padding:1.9vw 2.2vw;font-size:3.4vw}
+  .eyebrow{gap:1.5vw}.eyebrow::before{width:3vw}
+  .hero{display:block}h1{font-size:7.2vw}#summary{font-size:4vw;margin-top:3vw;min-height:4em}
+  .meta{font-size:2.65vw;padding:0;margin-bottom:-1.5vw}.section-title{font-size:3.45vw;gap:1vw}
+  #diagram{height:44vw;overflow-x:auto;scrollbar-width:thin}
+  #scene{width:170vw;touch-action:pan-x pan-y}
+  #caption{font-size:4vw;min-height:4.1em}#caption::before{margin-right:1.8vw}
+  .stepbar{height:auto;width:100%}nav{gap:1vw;flex-wrap:wrap;margin:0}
+  nav button{font-size:2.7vw;gap:1.5vw;padding:1.5vw .5vw}nav button b{font-size:3vw;width:6.5vw}
+  nav button:not([aria-current=step]) span{display:none}
+  .hint{display:none}footer{padding-top:2vw}.controls{gap:1.5vw}.controls button{width:8vw;height:8vw}
+}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+#section{white-space:nowrap}
+#scene .code-line{white-space:pre;font:500 23px var(--font-mono);letter-spacing:0}
+#scene .headline{font:600 28px var(--font-sans)}
+#scene .cell{font:500 23px var(--font-sans)}
+@media(max-aspect-ratio:1/1){
+  #section{max-width:50vw;overflow:hidden;text-overflow:ellipsis}
+}
+</style>
+</head>
+<body>
+<div id="frame">
+<main>
+  <header>
+    <div class="brand"><img alt="" width="28" height="28" src="data:image/png;base64,{{LOGO}}">QA Dojo</div>
+    <div class="context"><div id="section"></div>
+      <button id="theme" type="button" title="Світла тема" aria-label="Світла тема">
+        <svg aria-hidden="true" class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/></svg>
+        <svg aria-hidden="true" class="moon" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>
+      </button>
+    </div>
+  </header>
+  <div class="row">
+    <div class="eyebrow"><b>//</b><span id="topic"></span></div>
+    <button class="run" id="play" aria-pressed="false" aria-keyshortcuts="0"></button>
+  </div>
+  <section class="hero">
+    <h1 id="title"></h1>
+    <p id="summary"></p>
+  </section>
+  <div class="meta"><h2 class="section-title" id="label"></h2><span id="detail"></span><button id="report" hidden></button></div>
+  <div id="diagram"><svg id="scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 360" role="img"></svg></div>
+  <p id="caption" role="status" aria-live="polite"></p>
+  <div class="stepbar">
+    <nav aria-label="Кроки демонстрації" id="steps"></nav>
+    <div class="hint">[ ] Кроки<br>0 Автопоказ</div>
+  </div>
+  <footer>
+    <span>// QA Dojo © 2026</span>
+    <div class="controls">
+      <button id="full" title="На весь екран (F)" aria-label="На весь екран" aria-keyshortcuts="F"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+      <button id="prev" title="Попередній слайд (←)" aria-label="Попередній слайд" aria-keyshortcuts="ArrowLeft"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <span id="page"></span>
+      <button id="next" title="Наступний слайд (→)" aria-label="Наступний слайд" aria-keyshortcuts="ArrowRight"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+  </footer>
+</main>
+</div>
+<script id="qa-dojo-deck" type="application/json">
+{{DATA}}
+</script>
+<script>
+{{PLAYER}}
+</script>
+</body>
+</html>
