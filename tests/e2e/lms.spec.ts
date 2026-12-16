@@ -149,6 +149,23 @@ test('student completes quiz, isolated coding and homework with manual review', 
     .getByRole('button', { name: 'Перевірити відповідь', exact: true })
     .click();
   await expect(page.getByText('✓ Правильно!', { exact: true })).toBeVisible();
+  // Only the initial port transfer should reach the page's window listener.
+  const runnerMessages = await page.evaluateHandle(() => {
+    const messages: { origin: string; ports: number; type: string }[] = [];
+    window.addEventListener('message', (event) => {
+      const runner = document.querySelector<HTMLIFrameElement>(
+        'iframe[src^="/code-runner.html"]',
+      );
+      if (runner && event.source === runner.contentWindow) {
+        messages.push({
+          origin: event.origin,
+          ports: event.ports.length,
+          type: typeof event.data,
+        });
+      }
+    });
+    return messages;
+  });
   await page
     .getByRole('textbox', { name: 'JavaScript', exact: true })
     .fill('function solve(a,b) { return a+b; }');
@@ -156,6 +173,9 @@ test('student completes quiz, isolated coding and homework with manual review', 
     .getByRole('button', { name: 'Запустити тести', exact: true })
     .click();
   await expect(page.getByText('✓ Тест 3', { exact: false })).toBeVisible();
+  expect(await runnerMessages.jsonValue()).toEqual([
+    { origin: 'null', ports: 1, type: 'string' },
+  ]);
   await page
     .getByRole('textbox', { name: 'JavaScript', exact: true })
     .fill('function solve() { while(true){} }');
