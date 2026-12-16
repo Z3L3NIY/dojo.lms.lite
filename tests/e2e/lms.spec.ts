@@ -1,6 +1,6 @@
 import { test, expect, login, origin, createCourse } from '../support/helpers';
 
-test('root redirects to courses; registration, session persistence and logout over HTTP', async ({
+test('root redirects to courses; registration, session persistence and logout over HTTP', { tag: '@smoke' }, async ({
   page,
   context,
 }) => {
@@ -46,33 +46,6 @@ test('invalid login reports a useful error and exposes no OAuth buttons', async 
   await expect(page.locator('main').getByRole('alert')).toHaveText(
     'Неправильний email або пароль',
   );
-});
-
-test('test', { lock: 'admin' }, async ({}, testInfo) => {
-  // username: admin_1, admin_2
-
-  const worker = testInfo.workerIndex;
-  function loginAs(username: string) {}
-
-  loginAs(`admin_${worker}`);
-});
-
-test('test 2 ', { lock: 'admin' }, async ({}, testInfo) => {
-  // username: admin_1, admin_2
-
-  const worker = testInfo.workerIndex;
-  function loginAs(username: string) {}
-
-  loginAs(`admin_${worker}`);
-});
-
-test('test 3 ', { lock: 'admin' }, async ({}, testInfo) => {
-  // username: admin_1, admin_2
-
-  const worker = testInfo.workerIndex;
-  function loginAs(username: string) {}
-
-  loginAs(`admin_${worker}`);
 });
 
 test('admin creates, edits, reorders and deletes a course and its chapters', async ({

@@ -1,1 +1,1 @@
-{"tests/e2e/lms.spec.ts":["accounts","course-authoring","learning","homework","course-catalog"],"tests/api/security.spec.ts":["accounts","course-roster","course-files","course-authoring"]}
+{"tests/e2e/lms.spec.ts":["accounts","course-authoring","learning","homework","course-catalog"],"tests/e2e/accessibility.spec.ts":["accounts","course-catalog"],"tests/api/security.spec.ts":["accounts","course-roster","course-files","course-authoring"]}

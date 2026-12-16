@@ -1,30 +1,197 @@
-name: Lite checks and Linux release
-on: [push, pull_request, workflow_dispatch]
+name: CI and Linux release
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
-  verify:
+  static_checks:
+    name: Lint, types and boundaries
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
           cache: npm
-      - run: npm ci
-      - run: npm run lint && npm run check:boundaries && npm run check:test-ownership
-      - run: npm run coverage:unit && npm run test:integration
+      - run: npm ci --no-audit
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run check:boundaries
+      - run: npm run check:test-ownership
+
+  tests:
+    name: Unit coverage and integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - id: install
+        run: npm ci --no-audit
+      - name: Run unit tests and enforce coverage
+        run: npm run coverage:unit
+      - name: Run SQLite integration tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:integration
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: unit-coverage
+          path: coverage/lcov.info
+          if-no-files-found: ignore
+          retention-days: 7
+
+  dependencies:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm audit --audit-level=high
+
+  secrets:
+    name: Git history secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan commits with Gitleaks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        shell: bash
+        run: |
+          git rev-parse --verify "$HEAD_SHA^{commit}" >/dev/null
+          range=$HEAD_SHA
+          if [[ -n "$BASE_SHA" && "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+            git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null
+            range="$BASE_SHA..$HEAD_SHA"
+          fi
+
+          report_dir=$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")
+          trap 'rm -rf "$report_dir"' EXIT
+          printf '[extend]\nuseDefault = true\n' > "$report_dir/config.toml"
+          # One historic synthetic password used only with an isolated SQLite test database.
+          printf '%s\n' '7ba87203cbb02a96391439942545379dcb790689:tests/integration/learning.test.ts:generic-api-key:52' > "$report_dir/ignore"
+          scan_status=0
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -v "$PWD:/repo:ro" -w /repo \
+            -v "$report_dir:/scan" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --config /scan/config.toml --ignore-gitleaks-allow --gitleaks-ignore-path /scan/ignore \
+            --redact=100 --log-opts="--diff-merges=first-parent $range" \
+            --report-format json --report-path /scan/results.json . || scan_status=$?
+          if [[ -s "$report_dir/results.json" ]]; then
+            jq -r '.[] | [.RuleID, .File, .StartLine, .Commit] | @tsv' "$report_dir/results.json"
+          fi
+          exit "$scan_status"
+
+  sast:
+    name: Static security analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run Semgrep rules
+        run: |
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+            semgrep/semgrep:1.156.0@sha256:a3d49dc967b8534a6a76628e50c51cbfe33eb7195dc2feab1fdc0f100852c8ef \
+            semgrep scan --strict --error --metrics=off --disable-version-check \
+            --disable-nosem --config .github/semgrep.yml src
+
+  browser:
+    name: Build, browser tests and release archive
+    needs: [static_checks, tests, dependencies, secrets, sast]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - run: npm run package:standalone
-      - run: tar -czf dojo-lms-lite-linux-x64.tar.gz -C release .
+      - name: Browser smoke
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/smoke
+        run: npm run test:smoke -- --output test-results/smoke
+      - name: API and browser regression
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/regression
+        run: npm run test:e2e -- --grep-invert '@smoke|@accessibility' --output test-results/regression
+      - name: Accessibility
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/accessibility
+        run: npm run test:accessibility -- --output test-results/accessibility
       - uses: actions/upload-artifact@v4
-        with:
-          name: dojo-lms-lite-linux-x64
-          path: dojo-lms-lite-linux-x64.tar.gz
-      - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: playwright-results
           path: |
             playwright-report/
             test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Package verified Linux build
+        run: |
+          npm run package:standalone
+          tar -czf dojo-lms-lite-linux-x64.tar.gz -C release .
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        with:
+          name: dojo-lms-lite-linux-x64
+          path: dojo-lms-lite-linux-x64.tar.gz
+          if-no-files-found: error
+
+  quality_gates:
+    name: Quality gates
+    if: ${{ always() }}
+    needs: [static_checks, tests, dependencies, secrets, sast, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Require success from every gate
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" >/dev/null
