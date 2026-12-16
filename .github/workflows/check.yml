@@ -36,6 +36,7 @@ jobs:
 
   tests:
     name: Unit coverage and integration
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
