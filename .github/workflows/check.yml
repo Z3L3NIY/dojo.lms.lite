@@ -282,8 +282,58 @@ jobs:
             exit 1
           fi
 
+  demo_test_deploy:
+    name: "[DEMO] Deploy to test"
+    needs: release_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    continue-on-error: true
+    steps:
+      - name: Simulate test rollout
+        run: |
+          echo "[DEMO] Розгортаємо збірку $GITHUB_SHA на тестовому стенді"
+          sleep 5
+          echo "[DEMO] Стенд готовий до перевірок"
+          echo "Демо · Тестовий стенд для \`$GITHUB_SHA\`. Розгортання імітовано." >> "$GITHUB_STEP_SUMMARY"
+
+  demo_api_tests:
+    name: "[DEMO] API tests"
+    needs: demo_test_deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    continue-on-error: true
+    steps:
+      - name: Simulate API tests
+        run: |
+          echo "[DEMO] Перевіряємо API збірки $GITHUB_SHA"
+          sleep 4
+          echo "[DEMO] GET /api/health → 200"
+          sleep 4
+          echo "[DEMO] POST /api/courses без авторизації → 401"
+          echo "Демо · API на тестовому стенді — 2 імітовані перевірки пройдено." >> "$GITHUB_STEP_SUMMARY"
+
+  demo_e2e_tests:
+    name: "[DEMO] E2E tests"
+    needs: demo_test_deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    continue-on-error: true
+    steps:
+      - name: Simulate E2E tests
+        run: |
+          echo "[DEMO] Перевіряємо сценарії студента для збірки $GITHUB_SHA"
+          sleep 5
+          echo "[DEMO] Вхід і запис на курс — успішно"
+          sleep 5
+          echo "[DEMO] Виконання вправи та збереження прогресу — успішно"
+          echo "Демо · E2E на тестовому стенді — 2 імітовані сценарії пройдено." >> "$GITHUB_STEP_SUMMARY"
+
   demo_deploy:
-    name: Simulate deployment
+    name: "[DEMO] Deploy to production"
+    # Request approval as soon as the build is ready, alongside the test rollout.
     needs: release_build
     environment: demo-release
     runs-on: ubuntu-latest
