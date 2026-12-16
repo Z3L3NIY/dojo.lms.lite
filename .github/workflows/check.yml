@@ -122,10 +122,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Run Semgrep rules
+      - name: Run local Semgrep rules
         run: |
           docker run --rm --network none -v "$PWD:/src:ro" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
@@ -133,15 +134,8 @@ jobs:
             semgrep scan --strict --error --metrics=off --disable-version-check \
             --disable-nosem --config .github/semgrep.yml src
 
-  sast_rulesets:
-    name: Semgrep ruleset review
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Review Next.js, React and TypeScript findings
+      - name: Run Next.js, React and TypeScript rules
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
         run: |
           rules_dir=$(mktemp -d "$RUNNER_TEMP/semgrep-rules.XXXXXX")
@@ -161,7 +155,6 @@ jobs:
 
   browser:
     name: Build, browser tests and release archive
-    needs: [static_checks, tests, dependencies, secrets, sast, sast_rulesets]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -210,14 +203,7 @@ jobs:
   quality_gates:
     name: Quality gates
     if: ${{ always() }}
-    needs:
-      - static_checks
-      - tests
-      - dependencies
-      - secrets
-      - sast
-      - sast_rulesets
-      - browser
+    needs: [static_checks, tests, dependencies, secrets, sast, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
