@@ -51,6 +51,8 @@ RSS приблизно **99–179 MiB**, без HTTP-помилок. Це зам
 
 ## Перевірки
 
+[Quality gates у GitHub Actions](docs/testing/quality-gates.md) описує умови проходження PR та публікації Linux-артефакту.
+
 ```bash
 npm run lint
 npm run check:boundaries

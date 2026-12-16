@@ -1,4 +1,0 @@
-interface:
-  display_name: "QA Dojo Slides"
-  short_description: "Створення й доповнення HTML-презентацій QA Dojo"
-  default_prompt: "Використай $qa-dojo-slides, щоб створити інтерактивну HTML-презентацію з мого матеріалу в стилі QA Dojo."

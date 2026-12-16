@@ -10,13 +10,16 @@
     "build": "next build --webpack && node scripts/prepare-standalone.mjs",
     "start": "node --env-file-if-exists=.env --max-old-space-size=256 scripts/start.mjs",
     "lint": "oxlint --report-unused-disable-directives --max-warnings=0 && tsc --noEmit",
+    "format:check": "prettier --check \".github/**/*.yml\" tests/e2e/accessibility.spec.ts docs/testing/quality-gates.md",
     "typecheck": "tsc --noEmit",
     "check:boundaries": "node scripts/check-module-boundaries.mjs",
     "db:seed": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/seed.ts",
     "db:backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "test:unit": "node --conditions=react-server --import tsx --test src/modules/*/*.test.ts src/platform/*.test.ts",
     "test:integration": "node --conditions=react-server --import tsx --test tests/integration.test.ts tests/integration/*.test.ts",
-    "coverage:unit": "node --conditions=react-server --import tsx --experimental-test-coverage --test-coverage-exclude=**/*.test.ts --test src/modules/*/*.test.ts src/platform/*.test.ts",
+    "coverage:unit": "c8 --all --src src/modules --include \"src/modules/*/rules.ts\" --extension .ts --reporter text --reporter lcov --check-coverage --lines 98 --branches 89 npm run test:unit",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:accessibility": "playwright test tests/e2e/accessibility.spec.ts",
     "test:e2e": "playwright test",
     "test:api": "playwright test tests/api",
     "package:standalone": "node scripts/package-standalone.mjs",
@@ -24,7 +27,7 @@
     "check:test-ownership": "node scripts/check-test-ownership.mjs"
   },
   "dependencies": {
-    "next": "16.3.4",
+    "next": "16.5.2",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-markdown": "^10.1.0",
@@ -33,11 +36,14 @@
     "server-only": "0.0.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
     "@playwright/test": "1.64",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "c8": "12.0.0",
     "oxlint": "^1.80.0",
+    "prettier": "3.10.2",
     "tsx": "^4.21.0",
     "typescript": "^5",
     "esbuild": "^0.28.2"

@@ -1,0 +1,16 @@
+rules:
+  - id: direct-eval
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Keep JavaScript evaluation inside the dedicated exercise worker.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: Function(...)
+  - id: raw-react-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Use the shared Markdown renderer for user-provided content.
+    pattern-either:
+      - pattern: "<$TAG ... dangerouslySetInnerHTML={...} ... />"
+      - pattern: "<$TAG ... dangerouslySetInnerHTML={...} ...>...</$TAG>"
