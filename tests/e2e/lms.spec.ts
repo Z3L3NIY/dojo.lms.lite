@@ -48,6 +48,33 @@ test('invalid login reports a useful error and exposes no OAuth buttons', async 
   );
 });
 
+test('test', { lock: 'admin' }, async ({}, testInfo) => {
+  // username: admin_1, admin_2
+
+  const worker = testInfo.workerIndex;
+  function loginAs(username: string) {}
+
+  loginAs(`admin_${worker}`);
+});
+
+test('test 2 ', { lock: 'admin' }, async ({}, testInfo) => {
+  // username: admin_1, admin_2
+
+  const worker = testInfo.workerIndex;
+  function loginAs(username: string) {}
+
+  loginAs(`admin_${worker}`);
+});
+
+test('test 3 ', { lock: 'admin' }, async ({}, testInfo) => {
+  // username: admin_1, admin_2
+
+  const worker = testInfo.workerIndex;
+  function loginAs(username: string) {}
+
+  loginAs(`admin_${worker}`);
+});
+
 test('admin creates, edits, reorders and deletes a course and its chapters', async ({
   page,
 }) => {
