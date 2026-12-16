@@ -19,8 +19,24 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run build
+
   static_checks:
     name: Lint, types and boundaries
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -37,35 +53,9 @@ jobs:
       - run: npm run check:boundaries
       - run: npm run check:test-ownership
 
-  tests:
-    name: Unit coverage and integration
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-      - id: install
-        run: npm ci --no-audit
-      - name: Run unit tests and enforce coverage
-        run: npm run coverage:unit
-      - name: Run SQLite integration tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: npm run test:integration
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: unit-coverage
-          path: coverage/lcov.info
-          if-no-files-found: ignore
-          retention-days: 7
-
   dependencies:
     name: Dependency audit
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -79,6 +69,7 @@ jobs:
 
   secrets:
     name: Git history secret scan
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -120,6 +111,7 @@ jobs:
 
   sast:
     name: Static security analysis
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -159,47 +151,10 @@ jobs:
             --config .github/semgrep-nextjs.yml --config /rules/react.yml --config /rules/typescript.yml \
             src next.config.ts
 
-  browser:
-    name: Build and browser tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-      - run: npm ci --no-audit
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - name: Browser smoke
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/smoke
-        run: npm run test:smoke -- --output test-results/smoke
-      - name: API and browser regression
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/regression
-        run: npm run test:e2e -- --grep-invert '@smoke|@accessibility' --output test-results/regression
-      - name: Accessibility
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/accessibility
-        run: npm run test:accessibility -- --output test-results/accessibility
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: playwright-results
-          path: |
-            playwright-report/
-            test-results/
-          if-no-files-found: ignore
-          retention-days: 7
-
   quality_gates:
     name: Quality gates
     if: ${{ always() }}
-    needs: [static_checks, tests, dependencies, secrets, sast, browser]
+    needs: [build, static_checks, dependencies, secrets, sast]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -297,6 +252,81 @@ jobs:
           sleep 5
           echo "[DEMO] Стенд готовий до перевірок"
           echo "Демо · Тестовий стенд для \`$GITHUB_SHA\`. Розгортання імітовано." >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    name: Unit coverage and integration
+    needs: demo_test_deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - id: install
+        run: npm ci --no-audit
+      - name: Run unit tests and enforce coverage
+        run: npm run coverage:unit
+      - name: Run SQLite integration tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:integration
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: unit-coverage
+          path: coverage/lcov.info
+          if-no-files-found: ignore
+          retention-days: 7
+
+  browser:
+    name: API and browser tests
+    needs: demo_test_deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit
+      - uses: actions/download-artifact@v4
+        with:
+          name: dojo-lms-lite-linux-x64
+      - name: Prepare the release for Playwright
+        env:
+          SHA256: ${{ needs.demo_test_deploy.outputs.sha256 }}
+        run: |
+          echo "$SHA256  dojo-lms-lite-linux-x64.tar.gz" | sha256sum -c -
+          mkdir -p .next/standalone
+          tar -xzf dojo-lms-lite-linux-x64.tar.gz -C .next/standalone
+      - run: npx playwright install --with-deps chromium
+      - name: Browser smoke
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/smoke
+        run: npm run test:smoke -- --output test-results/smoke
+      - name: API and browser regression
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/regression
+        run: npm run test:e2e -- --grep-invert '@smoke|@accessibility' --output test-results/regression
+      - name: Accessibility
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/accessibility
+        run: npm run test:accessibility -- --output test-results/accessibility
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-results
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   demo_api_tests:
     name: "[DEMO] API tests"

@@ -1,21 +1,28 @@
 # Quality gates у GitHub Actions
 
-Workflow `CI and Linux release` запускається на кожному PR, у merge queue, після push у `main` і вручну. Job `Quality gates` вимагає успіху всіх перевірок, перелічених у його `needs`.
+Workflow `CI and Linux release` запускається на кожному PR, у merge queue, після push у `main` і вручну. Спочатку виконується лише `Build` (`npm run build`). Після успішної збірки паралельно стартують чотири перевірки з таблиці. Для успіху `Quality gates` мають пройти збірка та всі чотири перевірки.
 
 | Перевірка                | Команда та умова                                                                                                                                                                                                                 |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Статичні перевірки       | `npm run lint`, `npm run format:check`, `npm run check:boundaries`, `npm run check:test-ownership`. Лінт вимагає нуль попереджень і включає перевірку типів. Prettier перевіряє конфігурацію CI, цей гайд та accessibility spec. |
-| Unit і coverage          | `npm run coverage:unit` запускає `npm run test:unit` і вимагає сукупно 98% рядків та 89% гілок у `src/modules/*/rules.ts`. Файли, не завантажені тестами, мають нульове покриття. LCOV доступний в артефакті `unit-coverage`.    |
-| Інтеграція               | `npm run test:integration` перевіряє бізнес-операції з тимчасовою SQLite.                                                                                                                                                        |
 | Залежності               | `npm audit --audit-level=high` блокує `high` і `critical` та помилки реєстру. Dependabot щотижня перевіряє npm і GitHub Actions.                                                                                                 |
 | Секрети                  | Gitleaks перевіряє коміти між базовою та кінцевою ревізіями. Ручний запуск перевіряє всю історію поточної ревізії. У журналі залишаються ID правила, файл, рядок і SHA.                                                          |
 | Статичний аналіз безпеки | `Static security analysis` запускає локальні правила та набори Next.js, React і TypeScript. Знахідки й помилки сканування або завантаження правил блокують `Quality gates`.                                                      |
-| Збірка і Playwright      | `npm run build`, `npm run test:smoke`, `npm run test:e2e -- --grep-invert '@smoke\|@accessibility'` і `npm run test:accessibility`. Playwright запускає перевірену production-збірку з окремою SQLite.                           |
-| Доступність              | axe-core перевіряє каталог, форму входу та стан із помилкою входу. Рівні `serious` і `critical` за правилами WCAG 2.0/2.1 A та AA блокують перевірку. Звіти axe і трасування збоїв доступні в `playwright-results`.              |
 
-Для локального запуску встановіть Node.js 22.17+, запустіть `npm ci` та `npx playwright install chromium`. Команда `npm run test:e2e` без фільтра запускає всі Playwright-тести після збірки. Підсумкову причину збою шукайте в журналі відповідного job, а подробиці виконання Playwright — в `playwright-results`.
+## Тести після деплою на тестовий стенд
+
+На PR, у merge queue, у ручному запуску та після прямого push без злитого PR тести пропускаються. Після успішного `[DEMO] Deploy to test` паралельно стартують дві джоби зі справжніми тестами.
+
+- `Unit coverage and integration` запускає `npm run coverage:unit` і `npm run test:integration` з тимчасовою SQLite. Пороги для `src/modules/*/rules.ts` становлять 98% рядків і 89% гілок. LCOV доступний в артефакті `unit-coverage`.
+- `API and browser tests` перевіряє SHA-256 архіву релізу, розпаковує його в `.next/standalone` і запускає Playwright локально на runner з окремою SQLite. Smoke, API, браузерна регресія й доступність перевіряються на цій збірці. Звіти та трасування збоїв доступні в `playwright-results`. Знахідки axe-core рівнів `serious` і `critical` за WCAG 2.0/2.1 A та AA блокують цю джобу.
+
+Помилки справжніх тестів позначають запуск workflow як невдалий. Ручне схвалення продакшну доступне незалежно від результатів тестів.
+
+Для локального запуску встановіть Node.js 22.17+, виконайте `npm ci` та `npx playwright install chromium`. Далі запустіть `npm run build`, `npm run coverage:unit`, `npm run test:integration` і `npm run test:e2e`.
 
 Базове покриття бізнес-правил становить 99,19% рядків і 89,61% гілок. Gitleaks має один виняток за точним відбитком старого пароля синтетичної фікстури, що використовує тимчасову БД.
+
+## Статичний аналіз безпеки
 
 `Static security analysis` перевіряє `src` правилами `.github/semgrep.yml` для прямого виконання коду й сирого HTML. Для перевірки `src` і `next.config.ts` job також завантажує `p/react` і `p/typescript` із Semgrep Registry в тимчасову папку runner та передає їх контейнеру лише для читання. Сканування виконується в контейнерах без доступу до мережі. Публічний `p/nextjs` повернув порожній набір, тому локальні правила `.github/semgrep-nextjs.yml` позначають передавання параметрів запиту до редиректів Next.js і ввімкнений доступ до локальних IP через оптимізатор зображень.
 
@@ -38,7 +45,7 @@ semgrep scan --strict --error --metrics=off --disable-version-check --disable-no
 2. Після успіху `Quality gates` завдання `Confirm merged PR` звіряє SHA з результатом злиття PR у `main` через [GitHub API](https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit). Прямий push, ручний запуск, перевірки PR і merge queue не створюють релізу.
 3. `Build Linux release` заново збирає цей коміт, виконує `npm run package:standalone` і публікує `dojo-lms-lite-linux-x64`. У **Summary** доступні SHA та посилання на архів. Локально збірку можна повторити командами `npm run build && npm run package:standalone` на Linux x64.
 4. Після успішної збірки `[DEMO] Deploy to test` імітує розгортання на тестовому стенді. Якщо цей етап завершується помилкою, скасований або пропущений, GitHub не запитує схвалення продакшну.
-5. Лише після успішного тестового деплою `[DEMO] Deploy to production` переходить у стан **Waiting**. Паралельно запускаються `[DEMO] API tests` і `[DEMO] E2E tests`. Обидві джоби імітують перевірки, їхні результати не блокують продакшн. Реальні перевірки API та Playwright залишаються обов’язковими в `Quality gates`.
+5. Лише після успішного тестового деплою `[DEMO] Deploy to production` переходить у стан **Waiting**. Одночасно зі справжніми тестами запускаються `[DEMO] API tests` і `[DEMO] E2E tests`. Ці дві симуляції лише виводять сценарії в журнал і не впливають на статус workflow.
 6. Звірте SHA з PR і перевірте результати CI. У **Review deployments** виберіть `demo-release` та натисніть **Approve and deploy** або **Reject**. Для демонстрації обох варіантів використайте два окремі злиття.
 7. Після відхилення кроки продакшн-деплою не стартують. Після одного схвалення завдання завантажує архів цього запуску, перевіряє SHA-256 і розпаковує його на тимчасовому runner. Перезапуск і відповідь `GET /api/health` імітуються в журналі з позначкою `[DEMO]`. Застосунок не запускається, запитів до VPS немає. [Розгортання на VPS](../deploy.md) залишається ручним.
 
