@@ -1,6 +1,7 @@
 <!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'; img-src 'none'; form-action 'none'"><title>JavaScript runner</title></head><body><script>
-addEventListener('message', function(event) {
-  if (event.source !== parent) return;
+const { port1, port2 } = new MessageChannel();
+port1.onmessage = function(event) {
+  port1.onmessage = null;
   const source = `onmessage = async function(event) {
     try {
       const {code,tests}=event.data;
@@ -17,8 +18,17 @@ addEventListener('message', function(event) {
     } catch(error) {postMessage({error:error.message||'Помилка виконання'});}
   };`;
   const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));const worker=new Worker(url);
-  const finish=result=>{clearTimeout(timer);worker.terminate();URL.revokeObjectURL(url);parent.postMessage(result,'*');};
+  const finish = result => {
+    clearTimeout(timer);
+    worker.terminate();
+    URL.revokeObjectURL(url);
+    port1.postMessage(result);
+    port1.close();
+  };
   const timer=setTimeout(()=>finish({error:'Час виконання перевищено (5 секунд)'}),5000);
   worker.onmessage=event=>finish(event.data);worker.onerror=()=>finish({error:'Помилка JavaScript'});worker.postMessage(event.data);
-},{once:true});
+};
+if (parent !== window && location.hash) {
+  parent.postMessage(location.hash.slice(1), location.origin, [port2]);
+}
 </script></body></html>

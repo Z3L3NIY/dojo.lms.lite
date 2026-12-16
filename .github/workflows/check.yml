@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.event_name }}-${{ github.ref }}
+  # A release awaiting approval must not block CI for the next merge.
+  group: quality-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -121,21 +122,45 @@ jobs:
     name: Static security analysis
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      SEMGREP_IMAGE: semgrep/semgrep:1.156.0@sha256:a3d49dc967b8534a6a76628e50c51cbfe33eb7195dc2feab1fdc0f100852c8ef
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Run Semgrep rules
+      - name: Pull Semgrep with anonymous fallback for Docker Hub
+        id: image
+        run: |
+          docker pull "$SEMGREP_IMAGE" || docker --config "$(mktemp -d)" pull "$SEMGREP_IMAGE"
+      - name: Run local Semgrep rules
         run: |
           docker run --rm --network none -v "$PWD:/src:ro" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            semgrep/semgrep:1.156.0@sha256:a3d49dc967b8534a6a76628e50c51cbfe33eb7195dc2feab1fdc0f100852c8ef \
+            "$SEMGREP_IMAGE" \
             semgrep scan --strict --error --metrics=off --disable-version-check \
             --disable-nosem --config .github/semgrep.yml src
 
+      - name: Run Next.js, React and TypeScript rules
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        shell: bash
+        run: |
+          rules_dir=$(mktemp -d "$RUNNER_TEMP/semgrep-rules.XXXXXX")
+          trap 'rm -rf "$rules_dir"' EXIT
+
+          for pack in react typescript; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 3 --max-time 30 --output "$rules_dir/$pack.yml" "https://semgrep.dev/c/p/$pack"
+          done
+
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$rules_dir:/rules:ro" -w /src \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+            "$SEMGREP_IMAGE" \
+            semgrep scan --strict --error --metrics=off --disable-version-check --disable-nosem --no-rewrite-rule-ids \
+            --config .github/semgrep-nextjs.yml --config /rules/react.yml --config /rules/typescript.yml \
+            src next.config.ts
+
   browser:
-    name: Build, browser tests and release archive
-    needs: [static_checks, tests, dependencies, secrets, sast]
+    name: Build and browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -170,16 +195,6 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Package verified Linux build
-        run: |
-          npm run package:standalone
-          tar -czf dojo-lms-lite-linux-x64.tar.gz -C release .
-      - uses: actions/upload-artifact@v4
-        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-        with:
-          name: dojo-lms-lite-linux-x64
-          path: dojo-lms-lite-linux-x64.tar.gz
-          if-no-files-found: error
 
   quality_gates:
     name: Quality gates
@@ -195,3 +210,100 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
           jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" >/dev/null
+
+  merged_pr:
+    name: Confirm merged PR
+    needs: quality_gates
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      merged: ${{ steps.check.outputs.merged }}
+    steps:
+      - id: check
+        name: Match the main commit to a merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -r --arg sha "$GITHUB_SHA" 'any(.[]; .merged_at != null and .base.ref == "main" and .merge_commit_sha == $sha)')
+          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+          if [[ "$merged" != true ]]; then
+            echo "Прямий push у main. Реліз пропущено." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  release_build:
+    name: Build Linux release
+    needs: merged_pr
+    if: needs.merged_pr.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run build
+      - name: Package Linux release
+        id: package
+        run: |
+          npm run package:standalone
+          tar -czf dojo-lms-lite-linux-x64.tar.gz -C release .
+          echo "sha256=$(sha256sum dojo-lms-lite-linux-x64.tar.gz | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        id: archive
+        with:
+          name: dojo-lms-lite-linux-x64
+          path: dojo-lms-lite-linux-x64.tar.gz
+          if-no-files-found: error
+          overwrite: true
+      - name: Check approval settings before requesting review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE_URL: ${{ steps.archive.outputs.artifact-url }}
+        shell: bash
+        run: |
+          echo "Демо-реліз \`$GITHUB_SHA\` · [Завантажити Linux-архів]($ARCHIVE_URL)" >> "$GITHUB_STEP_SUMMARY"
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/demo-release" |
+            jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length) > 0)' >/dev/null; then
+            echo "::error::Перевірте Settings → Environments → demo-release → Required reviewers. Потрібен хоча б один рев’юер."
+            exit 1
+          fi
+
+  demo_deploy:
+    name: Simulate deployment
+    needs: release_build
+    environment: demo-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dojo-lms-lite-linux-x64
+      - name: Verify approved archive
+        env:
+          SHA256: ${{ needs.release_build.outputs.sha256 }}
+        run: echo "$SHA256  dojo-lms-lite-linux-x64.tar.gz" | sha256sum -c -
+      - name: Simulate rollout on the runner
+        run: |
+          echo "[DEMO] Розпаковуємо $GITHUB_SHA у тимчасовий каталог"
+          mkdir "$RUNNER_TEMP/demo"
+          tar -xzf dojo-lms-lite-linux-x64.tar.gz -C "$RUNNER_TEMP/demo"
+          test -s "$RUNNER_TEMP/demo/server.js"
+          echo "[DEMO] Імітуємо перезапуск застосунку"
+          sleep 3
+          echo "[DEMO] Імітуємо GET /api/health → 200 OK"
+          echo "✅ Симуляцію деплою \`$GITHUB_SHA\` завершено. VPS залишився без змін." >> "$GITHUB_STEP_SUMMARY"
