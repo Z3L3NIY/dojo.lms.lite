@@ -288,7 +288,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
-    continue-on-error: true
+    outputs:
+      sha256: ${{ needs.release_build.outputs.sha256 }}
     steps:
       - name: Simulate test rollout
         run: |
@@ -333,8 +334,7 @@ jobs:
 
   demo_deploy:
     name: "[DEMO] Deploy to production"
-    # Request approval as soon as the build is ready, alongside the test rollout.
-    needs: release_build
+    needs: demo_test_deploy
     environment: demo-release
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -345,7 +345,7 @@ jobs:
           name: dojo-lms-lite-linux-x64
       - name: Verify approved archive
         env:
-          SHA256: ${{ needs.release_build.outputs.sha256 }}
+          SHA256: ${{ needs.demo_test_deploy.outputs.sha256 }}
         run: echo "$SHA256  dojo-lms-lite-linux-x64.tar.gz" | sha256sum -c -
       - name: Simulate rollout on the runner
         run: |
