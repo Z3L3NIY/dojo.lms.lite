@@ -1,44 +1,13 @@
 ---
 name: secrets-scan-gate
-description: Налаштовує Gitleaks у GitHub Actions для пошуку випадково закомічених секретів у всій історії PR, з маскуванням значень та блокуванням злиття.
+description: Configure the Gitleaks history scan in GitHub Actions with event-specific commit ranges and redacted diagnostics.
 ---
 
-# Сканування історії PR на секрети
+# Git history secret scan
 
-## Досліди проєкт
+1. In `.github/workflows/check.yml`, keep `secrets` after `build`, full history (`fetch-depth: 0`) and checkout credentials disabled. Inspect the pinned Gitleaks image, trusted default rules and single fingerprint exception for the historic synthetic SQLite fixture. Keep exceptions specific to verified false positives.
+2. Select the base and head from the PR, merge group or push event. Verify the head commit. For a nonzero base, require a common ancestor and scan `BASE_SHA..HEAD_SHA`. For a missing or all-zero base, scan all history reachable from the head, including manual runs.
+3. Preserve Git mode, `--diff-merges=first-parent`, `--ignore-gitleaks-allow` and `--redact=100`. Run the pinned container without network access on a read-only checkout. Keep the report in a temporary directory with cleanup on exit. Print only rule ID, file, line and commit. Propagate the scanner's exit status after reporting.
+4. Verify with a disposable Git history and a synthetic test rule outside the history. Add a harmless marker, then remove it in a later commit. Confirm the intermediate commit is detected, the marker stays out of diagnostics and a separate clean range passes. For a real exposure, report the location privately and advise the owner to revoke the credential without reproducing it.
 
-За локальним Git remote визнач власника й репозиторій. З’ясуй цільову гілку. Коли є кілька remote, відрізни форк від репозиторію, куди має йти PR. Звір версію Node.js у CI й файлах проєкту, менеджер пакетів за lockfile та полем `packageManager`, перелік workspaces, `scripts` у відповідних `package.json` і чинні `.github/workflows/`. Знайди наявні елементи гейту й перевір, що зараз зупиняє зміну. Запропонуй конфігурацію для виявленої прогалини. Підготуй зміни в окремій гілці від цільової, зберігши роботу користувача.
-
-## Налаштуй доступ до GitHub
-
-Перед першою віддаленою операцією попроси користувача підготувати fine-grained personal access token (PAT). Переліч лише права для дій, які ще маєш виконати. Якщо власник бере публікацію чи активацію на себе, виконай локальну частину й передай йому точні кроки. Для роботи повністю офлайн пропусти налаштування токена.
-
-- **Contents — Read and write** для публікації гілки зі змінами.
-- **Pull requests — Read and write** для відкриття або оновлення PR.
-- **Workflows — Read and write** для публікації змін у файлах GitHub Actions.
-- **Actions — Read-only** для читання результатів запусків.
-- **Administration — Read and write** лише якщо змінюєш захист цільової гілки або її ruleset.
-- **Metadata — Read-only** GitHub додає автоматично для читання метаданих репозиторію.
-
-У персональних **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** запропонуй задати назву й короткий строк дії. У **Resource owner** вибери власника, у **Only select repositories** — цільовий репозиторій, у **Repository permissions** — потрібні права. Після генерації за потреби дочекайся схвалення організації. Якщо чинний токен уже відповідає цим умовам, використай його.
-
-Попроси підключити токен до локального процесу як `GH_TOKEN` через менеджер секретів або прихований ввід. У чаті достатньо повідомлення про готовність. Тримай значення поза файлами, історією команд і логами. Перевір наявність змінної через `test -n "${GH_TOKEN:-}"`, автентифікацію через `gh api user --silent`, а доступ до репозиторію через `gh api repos/OWNER/REPO --jq .full_name`, підставивши власника й назву. У CI використовуй вбудований `GITHUB_TOKEN` із мінімальними `permissions` для конкретного job. Для читання коду достатньо `contents: read`. Якщо job виконує Node-команди, відтворюй версії проєкту й встановлюй залежності за lockfile в режимі CI.
-
-## Перевір кожен коміт
-
-1. Знайди конфігурацію Gitleaks, джерело правил і чинні вузькі винятки. Збережи їхнє призначення та зафіксуй сумісну версію сканера. Для контролю PR завантаж правила з довіреної ревізії або перевір зміни правил окремим рев’ю.
-2. Передай базовий і кінцевий SHA з події CI у змінних середовища. Для `pull_request` використовуй `pull_request.base.sha` та `pull_request.head.sha`, для `merge_group` — відповідні SHA групи. Завантаж історію обох кінців, наприклад через `fetch-depth: 0`, і перевір наявність обох комітів та їхнього спільного предка. Якщо історія неповна, заверши job помилкою.
-3. Запусти Gitleaks у режимі Git. Для сучасної версії орієнтиром є `gitleaks git --redact=100 --log-opts="--diff-merges=first-parent $BASE_SHA..$HEAD_SHA" .`. Перевір підтримку параметрів установленими Git і Gitleaks. Такий діапазон охоплює також проміжні коміти та зміни, внесені під час злиття. Надай job стабільну назву й передай код завершення сканера. [Gitleaks — сканування Git та параметри CLI](https://github.com/gitleaks/gitleaks)
-4. Для діагностики залишай ідентифікатор правила, шлях і SHA. Для артефакту сформуй зведення тільки з потрібними полями. Перш ніж зберігати його, перевір на фіктивному прикладі, що в ньому й журналі відсутні повне значення та початковий фрагмент коду зі збігом.
-
-## Активуй обов’язкову перевірку
-
-Якщо публікацію доручено тобі, опублікуй гілку з налаштуваннями й відкрий PR до визначеної базової гілки. Для гейту злиття спочатку отримай успішний запуск зі стабільною, унікальною назвою перевірки на `pull_request`. Якщо ввімкнено merge queue, додай `merge_group` і перевір виконання на SHA групи. У чинному ruleset або branch protection доповни **required status checks** зареєстрованою перевіркою, зберігши решту правил. Перевір, що workflow повідомлятиме цей статус для кожного PR, на який поширюється правило. Контрольний дефект тримай в ізольованій зміні.
-
-## Доведи блокування історією
-
-У тимчасовому git-репозиторії створи чистий базовий коміт, потім коміт з очевидним фіктивним маркером та ще один з його видаленням. Тестове правило для цього маркера тримай за межами історії даних, які скануєш. Запусти ту саму команду та перевір збіг у першому зі змінених комітів, ненульовий код і маскування. Окремо перевір чистий діапазон з того самого базового коміту. Зроби зареєстрований job обов’язковим та перевір статус контрольного PR. У разі реального збігу повідом власнику шлях і ревізію та передай йому відкликання розкритого ключа.
-
-## Передай результат
-
-На тестовому PR звір причину блокування злиття на проблемній ревізії та зняття саме цієї вимоги після виправлення. У документації проєкту вкажи команду відтворення, передумови, умову блокування та де шукати причину збою. У підсумку наведи команду й фактичні результати для перевірених ревізій. Якщо PR відкрито, додай посилання на нього та доступні докази блокування. Вкажи, де гейт фактично активний. Якщо потрібні додаткові права, людина чи інфраструктура, назви конкретний незавершений крок.
+When called by $github-pipeline-setup, return the result and any blocker to the master. For standalone GitHub work, use [access checks](../github-pipeline-setup/references/github-access.md) before remote operations and [activation](../github-pipeline-setup/references/activation.md) for authorized publication or enforcement.

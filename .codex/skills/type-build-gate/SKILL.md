@@ -1,44 +1,13 @@
 ---
 name: type-build-gate
-description: Налаштовує перевірку типів TypeScript та складання production-артефакту як умови злиття pull request у GitHub Actions. Підходить і для workspaces з project references.
+description: Set up or verify the initial production build and TypeScript checks in the GitHub Actions workflow for Dojo LMS Lite.
 ---
 
-# Перевірка типів і production-збірка
+# Production build and types
 
-## Досліди проєкт
+1. Trace `build` in `.github/workflows/check.yml` through `package.json`, `tsconfig.json`, `next.config.ts` and `scripts/prepare-standalone.mjs`. Check the installed Next.js documentation before changing Next.js code. Preserve project references and confirm the actual app sources are included.
+2. Keep the first job independent on Ubuntu with Node 22 (project minimum 22.17), checkout with persisted credentials disabled, npm caching, `npm ci --no-audit` and `npm run build`. Check that the production build creates a fresh `.next/standalone/server.js` with static and public assets. The later Linux packaging job rebuilds the merged commit.
+3. Confirm `tsc --noEmit` runs through `npm run lint` in `static_checks`. Use `npm run typecheck` to diagnose types separately. Keep both jobs in `quality_gates`.
+4. For a failure demonstration, use an isolated copy. Try an incompatible type and a broken build import separately, record the failing command and location, then restore and verify the clean build. Never publish these fixtures by default.
 
-За локальним Git remote визнач власника й репозиторій. З’ясуй цільову гілку. Коли є кілька remote, відрізни форк від репозиторію, куди має йти PR. Звір версію Node.js у CI й файлах проєкту, менеджер пакетів за lockfile та полем `packageManager`, перелік workspaces, `scripts` у відповідних `package.json` і чинні `.github/workflows/`. Знайди наявні елементи гейту й перевір, що зараз зупиняє зміну. Запропонуй конфігурацію для виявленої прогалини. Підготуй зміни в окремій гілці від цільової, зберігши роботу користувача.
-
-## Налаштуй доступ до GitHub
-
-Перед першою віддаленою операцією попроси користувача підготувати fine-grained personal access token (PAT). Переліч лише права для дій, які ще маєш виконати. Якщо власник бере публікацію чи активацію на себе, виконай локальну частину й передай йому точні кроки. Для роботи повністю офлайн пропусти налаштування токена.
-
-- **Contents — Read and write** для публікації гілки зі змінами.
-- **Pull requests — Read and write** для відкриття або оновлення PR.
-- **Workflows — Read and write** для публікації змін у файлах GitHub Actions.
-- **Actions — Read-only** для читання результатів запусків.
-- **Administration — Read and write** лише якщо змінюєш захист цільової гілки або її ruleset.
-- **Metadata — Read-only** GitHub додає автоматично для читання метаданих репозиторію.
-
-У персональних **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** запропонуй задати назву й короткий строк дії. У **Resource owner** вибери власника, у **Only select repositories** — цільовий репозиторій, у **Repository permissions** — потрібні права. Після генерації за потреби дочекайся схвалення організації. Якщо чинний токен уже відповідає цим умовам, використай його.
-
-Попроси підключити токен до локального процесу як `GH_TOKEN` через менеджер секретів або прихований ввід. У чаті достатньо повідомлення про готовність. Тримай значення поза файлами, історією команд і логами. Перевір наявність змінної через `test -n "${GH_TOKEN:-}"`, автентифікацію через `gh api user --silent`, а доступ до репозиторію через `gh api repos/OWNER/REPO --jq .full_name`, підставивши власника й назву. У CI використовуй вбудований `GITHUB_TOKEN` із мінімальними `permissions` для конкретного job. Для читання коду достатньо `contents: read`. Якщо job виконує Node-команди, відтворюй версії проєкту й встановлюй залежності за lockfile в режимі CI.
-
-## Команди компіляції та збирання
-
-1. Знайди `tsconfig` кожного потрібного пакета, його `extends`, `include`, `exclude` та `references`. Простеж від команди підготовки релізу до справжнього production build і його виходу, наприклад серверного entry point або клієнтського bundle. Зістав граф залежностей з порядком складання пакетів у CI.
-2. Використай перевірку типів, яка охоплює продуктовий код. Для самостійного пакета підійде `tsc --noEmit -p <конфігурація>`. Для графа project references використай налаштований у проєкті режим `tsc -b` або еквівалентний обхід пакетів. Кореневий конфіг із порожнім списком файлів може вимагати обходу references. Якщо збирач тільки транспілює TS, додай окремий обов’язковий крок typecheck. [Project references у TypeScript](https://www.typescriptlang.org/docs/handbook/project-references.html)
-3. Запусти у PR workflow typecheck і production build потрібних пакетів із їхніми залежностями. Якщо команда виконує обидві операції, перевір її фактичну поведінку. У чистому робочому каталозі підтвердь, що для поточної ревізії створено очікуваний артефакт. Помилка будь-якого етапу має робити підсумкову перевірку червоною.
-
-## Активуй обов’язкову перевірку
-
-Якщо публікацію доручено тобі, опублікуй гілку з налаштуваннями й відкрий PR до визначеної базової гілки. Для гейту злиття спочатку отримай успішний запуск зі стабільною, унікальною назвою перевірки на `pull_request`. Якщо ввімкнено merge queue, додай `merge_group` і перевір виконання на SHA групи. У чинному ruleset або branch protection доповни **required status checks** зареєстрованою перевіркою, зберігши решту правил. Перевір, що workflow повідомлятиме цей статус для кожного PR, на який поширюється правило. Контрольний дефект тримай в ізольованій зміні.
-
-## Два контрольні збої
-
-- В ізольованій зміні передай значення несумісного типу у функцію продуктового коду. Очікуй помилку TypeScript із відповідними файлом і рядком та заблокований PR. Віднови коректний тип.
-- Окремо відтвори дефект, який проявляється під час збирання. Наприклад, у фронтенді зміни шлях до статичного ресурсу, який перевіряє збирач. Добери приклад, що відповідає справжньому процесу збірки проєкту. Зафіксуй помилку саме команди build і блокування. Після відновлення підтвердь успішну перевірку типів та свіжий артефакт.
-
-## Передай результат
-
-На тестовому PR звір причину блокування злиття на проблемній ревізії та зняття саме цієї вимоги після виправлення. У документації проєкту вкажи команду відтворення, передумови, умову блокування та де шукати причину збою. У підсумку наведи команду й фактичні результати для перевірених ревізій. Якщо PR відкрито, додай посилання на нього та доступні докази блокування. Вкажи, де гейт фактично активний. Якщо потрібні додаткові права, людина чи інфраструктура, назви конкретний незавершений крок.
+When called by $github-pipeline-setup, return the result and any blocker to the master. For standalone GitHub work, use [access checks](../github-pipeline-setup/references/github-access.md) before remote operations and [activation](../github-pipeline-setup/references/activation.md) for authorized publication or enforcement.

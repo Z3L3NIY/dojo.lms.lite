@@ -1,45 +1,14 @@
 ---
 name: manual-approval-gate
-description: Впроваджує ручне схвалення деплою в GitHub Actions і готує сценарій дослідницького тестування для рев’юера релізу Node.js/TypeScript. Використовуй, коли рішення людини має дозволяти або зупиняти розгортання.
+description: Set up required reviewers for the demo-release GitHub Environment and verify that the approved demo uses the correct Linux artifact.
 ---
 
-# Ручне схвалення деплою та дослідницьке тестування
+# Manual approval for the demo release
 
-## Досліди проєкт
+1. Inspect `release_build`, `demo_test_deploy` and `demo_deploy` in `.github/workflows/check.yml`. Read the existing environment with `gh api repos/OWNER/REPO/environments/demo-release --jq '.protection_rules[]? | select(.type == "required_reviewers") | .reviewers | length'`. Verify that at least one reviewer is configured. A missing or unreadable rule fails the final release build step before the test deployment.
+2. If configuration is needed, check [feature availability](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) and the intended user or team. Ask for the reviewer only if unknown. With authorization, configure **Settings → Environments → demo-release → Required reviewers** via GitHub or the environment API. Preserve existing reviewers, branch restrictions, wait timer, self-review and bypass policies. Use the single-person demo exception only when requested. No environment secrets are needed.
+3. Read back the rule and confirm the deployment job names exactly `demo-release`. It must wait for human review after `demo_test_deploy` succeeds. The real Playwright job runs independently. Keep the production simulation behind approval with empty permissions.
+4. Prepare a reviewer summary with the merge SHA and artifact link from the run summary, the CI status and any available browser results. The tarball digest is a job output used by both consumers. Include it only if independently available. Suggest checking the affected flow with synthetic data and recording a decision in **Review deployments**. Leave the decision to the reviewer.
+5. When evidence exists, confirm rejection prevents deployment steps and approval permits download, SHA-256 verification, temporary extraction and the `server.js` check. The restart and health response are simulated. Report pending review or unavailable evidence accurately. Never initiate a real rollout.
 
-За локальним Git remote визнач власника й репозиторій. З’ясуй цільову гілку. Коли є кілька remote, відрізни форк від репозиторію, куди має йти PR. Звір версію Node.js у CI й файлах проєкту, менеджер пакетів за lockfile та полем `packageManager`, перелік workspaces, `scripts` у відповідних `package.json` і чинні `.github/workflows/`. Знайди наявні елементи гейту й перевір, що зараз зупиняє зміну. Запропонуй конфігурацію для виявленої прогалини. Підготуй зміни в окремій гілці від цільової, зберігши роботу користувача.
-
-## Налаштуй доступ до GitHub
-
-Перед першою віддаленою операцією попроси користувача підготувати fine-grained personal access token (PAT). Переліч лише права для дій, які ще маєш виконати. Якщо власник бере публікацію чи активацію на себе, виконай локальну частину й передай йому точні кроки. Для роботи повністю офлайн пропусти налаштування токена.
-
-- **Contents — Read and write** для публікації гілки зі змінами.
-- **Pull requests — Read and write** для відкриття або оновлення PR.
-- **Workflows — Read and write** для публікації змін у файлах GitHub Actions.
-- **Actions — Read-only** для читання результатів запусків.
-- **Administration — Read and write** лише для налаштування required reviewers через REST API середовища. Якщо власник налаштує їх у вебінтерфейсі, пропусти цей дозвіл. [Дозвіл для зміни правил середовища](https://docs.github.com/en/rest/deployments/environments#create-or-update-an-environment)
-- **Metadata — Read-only** GitHub додає автоматично для читання метаданих репозиторію.
-
-У персональних **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** запропонуй задати назву й короткий строк дії. У **Resource owner** вибери власника, у **Only select repositories** — цільовий репозиторій, у **Repository permissions** — потрібні права. Після генерації за потреби дочекайся схвалення організації. Якщо чинний токен уже відповідає цим умовам, використай його.
-
-Попроси підключити токен до локального процесу як `GH_TOKEN` через менеджер секретів або прихований ввід. У чаті достатньо повідомлення про готовність. Тримай значення поза файлами, історією команд і логами. Перевір наявність змінної через `test -n "${GH_TOKEN:-}"`, автентифікацію через `gh api user --silent`, а доступ до репозиторію через `gh api repos/OWNER/REPO --jq .full_name`, підставивши власника й назву. У CI використовуй вбудований `GITHUB_TOKEN` із мінімальними `permissions` для конкретного job. Для читання коду достатньо `contents: read`. Якщо job виконує Node-команди, відтворюй версії проєкту й встановлюй залежності за lockfile в режимі CI.
-
-## Підготуй рішення про реліз
-
-1. Простеж шлях конкретної ревізії від збірки через стенд до цільового deployment job. Знайди його GitHub Environment, чинні protection rules і людей, уповноважених прийняти рішення. Перевір підтримку **required reviewers** для тарифу та видимості репозиторію. Якщо функція недоступна, підготуй локальні зміни й зазнач, що активація очікує на підтримуване середовище.
-2. Напиши для тестувальника коротке завдання з ризиком зміни, адресою стенду, SHA або ідентифікатором артефакту, тестовими даними й ознаками дефекту. Для повторної оплати після втрати зв’язку, наприклад, запропонуй у платіжній пісочниці повторити спробу та звірити кількість списань, замовлень і виданих доступів. Передбач поля для фактичного результату, доказу, рішення і причини.
-3. Забезпеч доступ до збірки на стенді й результатів перевірок **до** моменту схвалення. У job, що реально виконує деплой, вкажи точне ім’я захищеного `environment`. Далі просувай той самий перевірений артефакт. У налаштуваннях цільового Environment увімкни **Required reviewers**, додай узгоджених відповідальних і збережи правило. Перечитай конфігурацію та звір ім’я середовища зі значенням у deployment job. При оновленні збережи чинних рев’юерів, обмеження гілок, таймер та політику обходу. Покажи, хто з перелічених людей може надати достатнє для GitHub схвалення. [Правила середовища GitHub](https://docs.github.com/en/rest/deployments/environments#create-or-update-an-environment)
-
-## Підготуй PR
-
-Підготуй окрему гілку з конфігурацією та документацією. Якщо публікацію доручено тобі, відкрий PR до цільової гілки. Збережи чинні правила. Для перевірки блокування використовуй окремий тестовий PR або тестове середовище.
-
-## Перевір рішення людини на тестовому середовищі
-
-Запусти той самий ланцюжок для тестового Environment із required reviewers. Зафіксуй, що job очікує на review, а крок деплою ще не почався. Передай рев’юеру результати дослідження. Нехай уповноважена людина відхилить тестовий деплой. Перевір завершення запуску та звір історію розгортань або ревізію стенду, щоб підтвердити, що нова версія туди не потрапила.
-
-В окремому тестовому запуску після дослідницької перевірки відповідальна людина схвалює придатний артефакт. Простеж, що деплой стартував після рішення і розгорнув цей артефакт. Збережи посилання на обидва запуски, рішення та результати. Поки людина не відповіла, статус перевірки — «очікує на рішення».
-
-## Передай результат
-
-У документації проєкту вкажи команду відтворення, передумови, умову блокування та де шукати причину збою. У підсумку наведи команду й фактичні результати для перевірених ревізій. Якщо PR відкрито, додай посилання на нього та доступні докази блокування. Вкажи, де гейт фактично активний. Якщо потрібні додаткові права, людина чи інфраструктура, назви конкретний незавершений крок.
+When called by $github-pipeline-setup, return the result and any blocker to the master. For standalone GitHub work, use [access checks](../github-pipeline-setup/references/github-access.md) before remote operations.

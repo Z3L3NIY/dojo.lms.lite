@@ -1,44 +1,19 @@
 ---
 name: api-integration-gate
-description: Налаштовує в GitHub Actions інтеграційний гейт для API на Node.js і TypeScript. Застосовуй, коли потрібно через Playwright API перевірити дії клієнтів та їхній результат у тимчасовій БД, зокрема за конкурентних запитів.
+description: Set up isolated SQLite integration tests in CI and verify real Playwright API coverage in the post-merge browser job.
 ---
 
-# Інтеграційні тести API та бази даних
+# SQLite and HTTP integration tests
 
-## Досліди проєкт
+## Before merge
 
-За локальним Git remote визнач власника й репозиторій. З’ясуй цільову гілку. Коли є кілька remote, відрізни форк від репозиторію, куди має йти PR. Звір версію Node.js у CI й файлах проєкту, менеджер пакетів за lockfile та полем `packageManager`, перелік workspaces, `scripts` у відповідних `package.json` і чинні `.github/workflows/`. Знайди наявні елементи гейту й перевір, що зараз зупиняє зміну. Запропонуй конфігурацію для виявленої прогалини. Підготуй зміни в окремій гілці від цільової, зберігши роботу користувача.
+1. Read `tests/integration.test.ts`, `tests/integration/*.test.ts` and `test:integration`. Trace the operation through the module's public API to persistence. For example, repeated enrollment must leave exactly one roster entry. Test the response and stored state, including authorization or transactional effects where relevant.
+2. Set `DATABASE_PATH` to a unique temporary SQLite file before importing database consumers. Use synthetic records, the project's schema and cleanup on failure. Never test against `data/dojo.sqlite`.
+3. In `.github/workflows/check.yml`, run `npm run test:integration` after coverage in `tests`. Keep the install step ID and `if: ${{ !cancelled() && steps.install.outcome == 'success' }}` so both suites can report failures. Require a successful job in `quality_gates`.
+4. Run the command and check the relevant assertions. To demonstrate failure, introduce a controlled persistence mismatch in an isolated copy, then restore and rerun.
 
-## Налаштуй доступ до GitHub
+## After the demo test deployment
 
-Перед першою віддаленою операцією попроси користувача підготувати fine-grained personal access token (PAT). Переліч лише права для дій, які ще маєш виконати. Якщо власник бере публікацію чи активацію на себе, виконай локальну частину й передай йому точні кроки. Для роботи повністю офлайн пропусти налаштування токена.
+Check that the regression filter in `browser` includes `tests/api/*.spec.ts`. Pass the expected specs to the smoke and E2E step. Use `npm run test:api` against the isolated Playwright server for focused diagnosis. Preserve independent request contexts for different users and verify observable side effects such as session revocation. For concurrent requests, assert the allowed outcomes and final state without assuming which request finishes first. The separate `demo_api_tests` job only prints simulated results.
 
-- **Contents — Read and write** для публікації гілки зі змінами.
-- **Pull requests — Read and write** для відкриття або оновлення PR.
-- **Workflows — Read and write** для публікації змін у файлах GitHub Actions.
-- **Actions — Read-only** для читання результатів запусків.
-- **Administration — Read and write** лише якщо змінюєш захист цільової гілки або її ruleset.
-- **Metadata — Read-only** GitHub додає автоматично для читання метаданих репозиторію.
-
-У персональних **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** запропонуй задати назву й короткий строк дії. У **Resource owner** вибери власника, у **Only select repositories** — цільовий репозиторій, у **Repository permissions** — потрібні права. Після генерації за потреби дочекайся схвалення організації. Якщо чинний токен уже відповідає цим умовам, використай його.
-
-Попроси підключити токен до локального процесу як `GH_TOKEN` через менеджер секретів або прихований ввід. У чаті достатньо повідомлення про готовність. Тримай значення поза файлами, історією команд і логами. Перевір наявність змінної через `test -n "${GH_TOKEN:-}"`, автентифікацію через `gh api user --silent`, а доступ до репозиторію через `gh api repos/OWNER/REPO --jq .full_name`, підставивши власника й назву. У CI використовуй вбудований `GITHUB_TOKEN` із мінімальними `permissions` для конкретного job. Для читання коду достатньо `contents: read`. Якщо job виконує Node-команди, відтворюй версії проєкту й встановлюй залежності за lockfile в режимі CI.
-
-## Побудуй перевірку бізнес-операції
-
-1. Простеж одну критичну операцію від маршруту до транзакції та таблиць. Випиши передумову, дозволені відповіді й інваріант, який має зберігатися після запису. Для продажу останнього місця це одне підтверджене бронювання на дві різні заявки та нуль вільних місць. Визнач за контрактом, як API повідомляє про відмову.
-2. Використай наявний спосіб запуску застосунку з окремою тимчасовою БД сумісної версії. Застосуй робочі міграції, створи тестовий ресурс і тестових клієнтів. Передай адресу цієї БД сервісу й тесту. Дочекайся готовності сервісу обробляти запити до БД, обмеживши час очікування. Ізолюй дані різних запусків і звільни ресурси також після падіння.
-3. Надішли запити через Playwright `APIRequestContext`. Для останньої одиниці підготуй дві незалежні сесії з різними ідентифікаторами заявок. Запусти обидві операції разом через `Promise.all`. Прийми будь-якого переможця. Перевір кількість успішних відповідей, статус і причину відмови та ідентифікатор підтвердженої операції. Прочитай фактичні записи через тестове підключення до БД і звір власника, кількість бронювань і залишок. Для асинхронного запису обмеж очікування завершення операції її договірним строком. [Playwright API testing](https://playwright.dev/docs/api-testing)
-4. Винеси запуск у команду проєкту. У job GitHub Actions підійми БД і сервіс, запусти тести та передай код завершення раннера. Признач цьому job стабільну назву для required checks.
-
-## Активуй обов’язкову перевірку
-
-Якщо публікацію доручено тобі, опублікуй гілку з налаштуваннями й відкрий PR до визначеної базової гілки. Для гейту злиття спочатку отримай успішний запуск зі стабільною, унікальною назвою перевірки на `pull_request`. Якщо ввімкнено merge queue, додай `merge_group` і перевір виконання на SHA групи. У чинному ruleset або branch protection доповни **required status checks** зареєстрованою перевіркою, зберігши решту правил. Перевір, що workflow повідомлятиме цей статус для кожного PR, на який поширюється правило. Контрольний дефект тримай в ізольованій зміні.
-
-## Доведи блокування
-
-Прожени штатний сценарій. В ізольованій копії тимчасово поверни підтвердження для другої синтетичної заявки, яку сервіс мав відхилити. Збережи повідомлення assertion з очікуваною і фактичною кількістю підтверджень та статус job. Віднови реалізацію, повторно підготуй дані й підтвердь успіх тією самою командою. Якщо обраний API має інший інваріант, введи еквівалентну контрольну розбіжність між відповіддю й збереженими даними.
-
-## Передай результат
-
-На тестовому PR звір причину блокування злиття на проблемній ревізії та зняття саме цієї вимоги після виправлення. У документації проєкту вкажи команду відтворення, передумови, умову блокування та де шукати причину збою. У підсумку наведи команду й фактичні результати для перевірених ревізій. Якщо PR відкрито, додай посилання на нього та доступні докази блокування. Вкажи, де гейт фактично активний. Якщо потрібні додаткові права, людина чи інфраструктура, назви конкретний незавершений крок.
+When called by $github-pipeline-setup, return the result and any blocker to the master. For standalone GitHub work, use [access checks](../github-pipeline-setup/references/github-access.md) before remote operations and [activation](../github-pipeline-setup/references/activation.md) for authorized publication or enforcement.

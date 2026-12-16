@@ -1,44 +1,15 @@
 ---
 name: coverage-gate
-description: Впроваджує гейт покриття рядків і гілок TypeScript у GitHub Actions. Використовуй для налаштування порогів усього продуктового коду або покриття змін у pull request за політикою команди.
+description: Set up c8 line and branch thresholds for domain rules, verify LCOV output and diagnose coverage failures in the tests job.
 ---
 
-# Поріг покриття коду
+# Unit coverage
 
-## Досліди проєкт
+1. Inspect `coverage:unit` in `package.json` and `tests` in `.github/workflows/check.yml`. Use c8 with `--all`, `--src src/modules`, `--include "src/modules/*/rules.ts"`, TypeScript support, text and LCOV reporters. Verify an unimported rule file still contributes to the denominator.
+2. Preserve the agreed aggregate minima of **98% lines** and **89% branches**. Run `npm run coverage:unit` and check both totals and `coverage/lcov.info`. Keep `--check-coverage` and propagate failure even when unit assertions pass. Do not lower thresholds to fit the current result.
+3. Keep the LCOV upload as `unit-coverage` for seven days on non-cancelled runs, including failed thresholds. Keep integration tests eligible after a coverage failure. The artifact upload is diagnostic and cannot turn a failed gate green.
+4. To test enforcement in a temporary copy, add untested branches within the measured scope. Confirm the tests pass, the threshold fails and the report identifies the gap. Restore and rerun.
 
-За локальним Git remote визнач власника й репозиторій. З’ясуй цільову гілку. Коли є кілька remote, відрізни форк від репозиторію, куди має йти PR. Звір версію Node.js у CI й файлах проєкту, менеджер пакетів за lockfile та полем `packageManager`, перелік workspaces, `scripts` у відповідних `package.json` і чинні `.github/workflows/`. Знайди наявні елементи гейту й перевір, що зараз зупиняє зміну. Запропонуй конфігурацію для виявленої прогалини. Підготуй зміни в окремій гілці від цільової, зберігши роботу користувача.
+For explicitly requested diff coverage, map changed executable lines from the merge base to the same revision's LCOV records. Use branch records for branch metrics. Distinguish an empty applicable diff from a missing report or base revision. Keep aggregate thresholds unless the policy changes.
 
-## Налаштуй доступ до GitHub
-
-Перед першою віддаленою операцією попроси користувача підготувати fine-grained personal access token (PAT). Переліч лише права для дій, які ще маєш виконати. Якщо власник бере публікацію чи активацію на себе, виконай локальну частину й передай йому точні кроки. Для роботи повністю офлайн пропусти налаштування токена.
-
-- **Contents — Read and write** для публікації гілки зі змінами.
-- **Pull requests — Read and write** для відкриття або оновлення PR.
-- **Workflows — Read and write** для публікації змін у файлах GitHub Actions.
-- **Actions — Read-only** для читання результатів запусків.
-- **Administration — Read and write** лише якщо змінюєш захист цільової гілки або її ruleset.
-- **Metadata — Read-only** GitHub додає автоматично для читання метаданих репозиторію.
-
-У персональних **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** запропонуй задати назву й короткий строк дії. У **Resource owner** вибери власника, у **Only select repositories** — цільовий репозиторій, у **Repository permissions** — потрібні права. Після генерації за потреби дочекайся схвалення організації. Якщо чинний токен уже відповідає цим умовам, використай його.
-
-Попроси підключити токен до локального процесу як `GH_TOKEN` через менеджер секретів або прихований ввід. У чаті достатньо повідомлення про готовність. Тримай значення поза файлами, історією команд і логами. Перевір наявність змінної через `test -n "${GH_TOKEN:-}"`, автентифікацію через `gh api user --silent`, а доступ до репозиторію через `gh api repos/OWNER/REPO --jq .full_name`, підставивши власника й назву. У CI використовуй вбудований `GITHUB_TOKEN` із мінімальними `permissions` для конкретного job. Для читання коду достатньо `contents: read`. Якщо job виконує Node-команди, відтворюй версії проєкту й встановлюй залежності за lockfile в режимі CI.
-
-## Які файли й метрики враховувати
-
-1. Знайди тестовий runner, провайдер покриття, конфігурації пакетів і формат звіту. Задай множину продуктових вихідних файлів явно, наприклад через `collectCoverageFrom` у Jest або `coverage.include` у Vitest. Виключи згенерований код і тести згідно зі структурою проєкту. Перевір у звіті, що продуктовий модуль без жодного імпорту з тестів має нульове покриття. [Конфігурація Jest](https://jestjs.io/docs/configuration#collectcoveragefrom-array) · [Конфігурація покриття Vitest](https://vitest.dev/config/coverage.html)
-2. На базовій ревізії виміряй покриті та загальні кількості рядків і гілок, обчисли відсотки. Для загального значення по workspaces агрегуй лічильники. Запропонуй пороги з урахуванням цих вимірів, ризикових ділянок та правил команди. У PR вкажи вихідні показники й підставу для кожного порога.
-3. Якщо потрібне покриття змін, отримай спільного предка базової гілки та HEAD. Зістав додані й змінені виконувані рядки diff із записами у звіті за цю ревізію та зі шляхами вихідних TS-файлів. Для змінених гілок використовуй інструмент і формат із деталізацією гілок. Задокументуй знаменник кожної метрики. За відсутності змінених виконуваних рядків познач метрику як незастосовну. Відсутній звіт або недоступна базова ревізія мають давати помилку вимірювання.
-4. Запусти перевірку порога у PR workflow. Збережи звіт, наприклад LCOV або HTML, як артефакт також при падінні порога. Порушення будь-якого погодженого мінімуму має повертати ненульовий код.
-
-## Активуй обов’язкову перевірку
-
-Якщо публікацію доручено тобі, опублікуй гілку з налаштуваннями й відкрий PR до визначеної базової гілки. Для гейту злиття спочатку отримай успішний запуск зі стабільною, унікальною назвою перевірки на `pull_request`. Якщо ввімкнено merge queue, додай `merge_group` і перевір виконання на SHA групи. У чинному ruleset або branch protection доповни **required status checks** зареєстрованою перевіркою, зберігши решту правил. Перевір, що workflow повідомлятиме цей статус для кожного PR, на який поширюється правило. Контрольний дефект тримай в ізольованій зміні.
-
-## Доказ блокування
-
-В ізольованій гілці додай до охопленої області достатньо виконуваного коду з неперевіреними розгалуженнями, щоб перетнути один погоджений поріг. На тому самому коміті підтвердь успіх усіх тестів, виміряне значення нижче порога й невдалий обов’язковий статус coverage. Потім покрий нові гілки тестами або прибери контрольну зміну. Зафіксуй повторне проходження при тих самих порогах.
-
-## Передай результат
-
-На тестовому PR звір причину блокування злиття на проблемній ревізії та зняття саме цієї вимоги після виправлення. У документації проєкту вкажи команду відтворення, передумови, умову блокування та де шукати причину збою. У підсумку наведи команду й фактичні результати для перевірених ревізій. Якщо PR відкрито, додай посилання на нього та доступні докази блокування. Вкажи, де гейт фактично активний. Якщо потрібні додаткові права, людина чи інфраструктура, назви конкретний незавершений крок.
+When called by $github-pipeline-setup, return the result and any blocker to the master. For standalone GitHub work, use [access checks](../github-pipeline-setup/references/github-access.md) before remote operations and [activation](../github-pipeline-setup/references/activation.md) for authorized publication or enforcement.

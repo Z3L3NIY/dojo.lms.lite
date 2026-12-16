@@ -1,0 +1,3 @@
+interface:
+  display_name: "GitHub Pipeline Setup"
+  short_description: "Check GitHub access and set up CI and demo releases"
