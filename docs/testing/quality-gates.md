@@ -10,7 +10,7 @@ Workflow `CI and Linux release` запускається на кожному PR,
 | Залежності               | `npm audit --audit-level=high` блокує `high` і `critical` та помилки реєстру. Dependabot щотижня перевіряє npm і GitHub Actions.                                                                                                 |
 | Секрети                  | Gitleaks перевіряє коміти між базовою та кінцевою ревізіями. Ручний запуск перевіряє всю історію поточної ревізії. У журналі залишаються ID правила, файл, рядок і SHA.                                                          |
 | Статичний аналіз безпеки | `semgrep scan --strict --error --metrics=off --disable-version-check --disable-nosem --config .github/semgrep.yml src` блокує збіги з локальними правилами прямого виконання коду та сирого HTML.                                |
-| Огляд наборів Semgrep    | `Semgrep ruleset review` виводить знахідки з правил Next.js, React і TypeScript у журнал. Знахідки інформаційні. Помилки завантаження або сканування позначають цю перевірку як невдалу.                                         |
+| Огляд наборів Semgrep    | `Semgrep ruleset review` блокує `Quality gates` і збірку Linux-архіву при знахідках у правилах Next.js, React і TypeScript або помилках завантаження правил чи сканування.                                                       |
 | Збірка і Playwright      | `npm run build`, `npm run test:smoke`, `npm run test:e2e -- --grep-invert '@smoke\|@accessibility'` і `npm run test:accessibility`. Playwright запускає перевірену production-збірку з окремою SQLite.                           |
 | Доступність              | axe-core перевіряє каталог, форму входу та стан із помилкою входу. Рівні `serious` і `critical` за правилами WCAG 2.0/2.1 A та AA блокують перевірку. Звіти axe і трасування збоїв доступні в `playwright-results`.              |
 | Linux-архів              | `npm run package:standalone` пакує збірку після проходження перевірок. Артефакт `dojo-lms-lite-linux-x64` публікується після push у `main` або ручного запуску на `main`.                                                        |
@@ -24,7 +24,7 @@ Workflow `CI and Linux release` запускається на кожному PR,
 Для локального огляду встановіть Semgrep 1.156.0 і запустіть команду з кореня репозиторію з доступом до Semgrep Registry. У CI ID правила, файл і рядок доступні в журналі `Semgrep ruleset review`.
 
 ```sh
-semgrep scan --strict --metrics=off --disable-version-check --disable-nosem --no-rewrite-rule-ids \
+semgrep scan --strict --error --metrics=off --disable-version-check --disable-nosem --no-rewrite-rule-ids \
   --config .github/semgrep-nextjs.yml --config p/react --config p/typescript \
   src next.config.ts
 ```
