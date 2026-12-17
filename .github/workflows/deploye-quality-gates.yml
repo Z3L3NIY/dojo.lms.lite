@@ -16,3 +16,22 @@ jobs:
                   node-version: latest
             - run: npm ci
             - run: npm run build
+
+    static_checks:
+        name: Lint, types and boundaries
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: latest
+                  cache: npm
+            - run: npm ci --no-audit
+            - run: npm run lint
+            - run: npm run format:check
+            - run: npm run check:boundaries
+            - run: npm run check:test-ownership
