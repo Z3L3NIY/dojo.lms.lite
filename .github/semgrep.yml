@@ -12,5 +12,5 @@ rules:
     severity: ERROR
     message: Use the shared Markdown renderer for user-provided content.
     pattern-either:
-      - pattern: '<$TAG ... dangerouslySetInnerHTML={...} ... />'
-      - pattern: '<$TAG ... dangerouslySetInnerHTML={...} ...>...</$TAG>'
+      - pattern: "<$TAG ... dangerouslySetInnerHTML={...} ... />"
+      - pattern: "<$TAG ... dangerouslySetInnerHTML={...} ...>...</$TAG>"

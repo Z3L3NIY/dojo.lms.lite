@@ -163,3 +163,18 @@ jobs:
             semgrep scan --strict --error --metrics=off --disable-version-check --disable-nosem --no-rewrite-rule-ids \
             --config .github/semgrep-nextjs.yml --config /rules/react.yml --config /rules/typescript.yml \
             src next.config.ts
+
+  quality_gates:
+    name: Quality gates
+    if: ${{ always() }}
+    needs: [build, tests, static_checks, dependencies, secrets, sast]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Require success from every gate
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" >/dev/null
