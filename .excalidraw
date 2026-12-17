@@ -1,0 +1,51 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://marketplace.visualstudio.com/items?itemName=pomdtr.excalidraw-editor",
+  "elements": [
+    {
+      "id": "PBnsjLAlbcs-0y7J7ep_4",
+      "type": "text",
+      "x": 391.2977600097656,
+      "y": 94.85676574707031,
+      "width": 528.6796264648438,
+      "height": 125,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": "a0",
+      "roundness": null,
+      "seed": 1649977779,
+      "version": 150,
+      "versionNonce": 709279837,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1797530968759,
+      "link": null,
+      "locked": false,
+      "text": "trigger -> шукаємо вільний ранер => знайдений раннер\n \n\nbuild \n - github -> runner ",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "originalText": "trigger -> шукаємо вільний ранер => знайдений раннер\n \n\nbuild \n - github -> runner ",
+      "autoResize": true,
+      "lineHeight": 1.25
+    }
+  ],
+  "appState": {
+    "gridSize": 20,
+    "gridStep": 5,
+    "gridModeEnabled": false,
+    "viewBackgroundColor": "#ffffff"
+  },
+  "files": {}
+}
