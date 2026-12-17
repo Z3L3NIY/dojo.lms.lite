@@ -1,39 +1,38 @@
-name: Check and Deploy
+name: CI/CD
 
 on:
   pull_request:
+  merge_group:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A release awaiting approval must not block CI for the next merge.
+  group: quality-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: latest
-      - run: npm ci
-      - run: npm run build
-
-  static_checks:
-    name: Lint, types and boundaries
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
-          node-version: latest
+          node-version: "22"
           cache: npm
       - run: npm ci --no-audit
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run check:boundaries
-      - run: npm run check:test-ownership
+      - run: npm run build
 
   tests:
     name: Unit coverage and integration
@@ -41,10 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
@@ -57,7 +56,6 @@ jobs:
       - name: Run SQLite integration tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:integration
-
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -66,18 +64,37 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  static_checks:
+    name: Lint, types and boundaries
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run check:boundaries
+      - run: npm run check:test-ownership
+
   dependencies:
     name: Dependency audit
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
-          node-version: latest
+          node-version: "22"
       - run: npm audit --audit-level=high
 
   secrets:
@@ -249,3 +266,126 @@ jobs:
             echo "::error::Перевірте Settings → Environments → demo-release → Required reviewers. Потрібен хоча б один рев’юер."
             exit 1
           fi
+
+  demo_test_deploy:
+    name: "[DEMO] Deploy to test"
+    needs: release_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      sha256: ${{ needs.release_build.outputs.sha256 }}
+    steps:
+      - name: Simulate test rollout
+        run: |
+          echo "[DEMO] Розгортаємо збірку $GITHUB_SHA на тестовому стенді"
+          sleep 5
+          echo "[DEMO] Стенд готовий до перевірок"
+          echo "Демо · Тестовий стенд для \`$GITHUB_SHA\`. Розгортання імітовано." >> "$GITHUB_STEP_SUMMARY"
+
+  browser:
+    name: API and browser tests
+    needs: demo_test_deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit
+      - uses: actions/download-artifact@v4
+        with:
+          name: dojo-lms-lite-linux-x64
+      - name: Prepare the release for Playwright
+        env:
+          SHA256: ${{ needs.demo_test_deploy.outputs.sha256 }}
+        run: |
+          echo "$SHA256  dojo-lms-lite-linux-x64.tar.gz" | sha256sum -c -
+          mkdir -p .next/standalone
+          tar -xzf dojo-lms-lite-linux-x64.tar.gz -C .next/standalone
+      - run: npx playwright install --with-deps chromium
+      - name: Browser smoke
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/smoke
+        run: npm run test:smoke -- --output test-results/smoke
+      - name: API and browser regression
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/regression
+        run: npm run test:e2e -- --grep-invert '@smoke|@accessibility' --output test-results/regression
+      - name: Accessibility
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/accessibility
+        run: npm run test:accessibility -- --output test-results/accessibility
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-results
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  demo_api_tests:
+    name: "[DEMO] API tests"
+    needs: demo_test_deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    continue-on-error: true
+    steps:
+      - name: Simulate API tests
+        run: |
+          echo "[DEMO] Перевіряємо API збірки $GITHUB_SHA"
+          sleep 4
+          echo "[DEMO] GET /api/health → 200"
+          sleep 4
+          echo "[DEMO] POST /api/courses без авторизації → 401"
+          echo "Демо · API на тестовому стенді — 2 імітовані перевірки пройдено." >> "$GITHUB_STEP_SUMMARY"
+
+  demo_e2e_tests:
+    name: "[DEMO] E2E tests"
+    needs: demo_test_deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    continue-on-error: true
+    steps:
+      - name: Simulate E2E tests
+        run: |
+          echo "[DEMO] Перевіряємо сценарії студента для збірки $GITHUB_SHA"
+          sleep 5
+          echo "[DEMO] Вхід і запис на курс — успішно"
+          sleep 5
+          echo "[DEMO] Виконання вправи та збереження прогресу — успішно"
+          echo "Демо · E2E на тестовому стенді — 2 імітовані сценарії пройдено." >> "$GITHUB_STEP_SUMMARY"
+
+  demo_deploy:
+    name: "[DEMO] Deploy to production"
+    needs: demo_test_deploy
+    environment: demo-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dojo-lms-lite-linux-x64
+      - name: Verify approved archive
+        env:
+          SHA256: ${{ needs.demo_test_deploy.outputs.sha256 }}
+        run: echo "$SHA256  dojo-lms-lite-linux-x64.tar.gz" | sha256sum -c -
+      - name: Simulate rollout on the runner
+        run: |
+          echo "[DEMO] Розпаковуємо $GITHUB_SHA у тимчасовий каталог"
+          mkdir "$RUNNER_TEMP/demo"
+          tar -xzf dojo-lms-lite-linux-x64.tar.gz -C "$RUNNER_TEMP/demo"
+          test -s "$RUNNER_TEMP/demo/server.js"
+          echo "[DEMO] Імітуємо перезапуск застосунку"
+          sleep 3
+          echo "[DEMO] Імітуємо GET /api/health → 200 OK"
+          echo "✅ Симуляцію деплою \`$GITHUB_SHA\` завершено. VPS залишився без змін." >> "$GITHUB_STEP_SUMMARY"
