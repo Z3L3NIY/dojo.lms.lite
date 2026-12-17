@@ -178,3 +178,74 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
           jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" >/dev/null
+
+  merged_pr:
+    name: Confirm merged PR
+    needs: quality_gates
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      merged: ${{ steps.check.outputs.merged }}
+    steps:
+      - id: check
+        name: Match the main commit to a merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -r --arg sha "$GITHUB_SHA" 'any(.[]; .merged_at != null and .base.ref == "main" and .merge_commit_sha == $sha)')
+          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+          if [[ "$merged" != true ]]; then
+            echo "Прямий push у main. Реліз пропущено." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  release_build:
+    name: Build Linux release
+    needs: merged_pr
+    if: needs.merged_pr.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run build
+      - name: Package Linux release
+        id: package
+        run: |
+          npm run package:standalone
+          tar -czf dojo-lms-lite-linux-x64.tar.gz -C release .
+          echo "sha256=$(sha256sum dojo-lms-lite-linux-x64.tar.gz | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        id: archive
+        with:
+          name: dojo-lms-lite-linux-x64
+          path: dojo-lms-lite-linux-x64.tar.gz
+          if-no-files-found: error
+          overwrite: true
+      - name: Check approval settings before requesting review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE_URL: ${{ steps.archive.outputs.artifact-url }}
+        shell: bash
+        run: |
+          echo "Демо-реліз \`$GITHUB_SHA\` · [Завантажити Linux-архів]($ARCHIVE_URL)" >> "$GITHUB_STEP_SUMMARY"
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/demo-release" |
+            jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length) > 0)' >/dev/null; then
+            echo "::error::Перевірте Settings → Environments → demo-release → Required reviewers. Потрібен хоча б один рев’юер."
+            exit 1
+          fi
