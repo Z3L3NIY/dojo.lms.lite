@@ -51,6 +51,8 @@ RSS приблизно **99–179 MiB**, без HTTP-помилок. Це зам
 
 ## Перевірки
 
+[Покрокове налаштування GitHub Actions](docs/testing/github-actions-runbook.md) веде від першої збірки до захисту `main`, перевірки Linux-архіву та ручного схвалення деморелізу. [Редагована схема Excalidraw](docs/testing/workflow/check.excalidraw) показує [будову YAML, залежності завдань і передачу архіву](docs/testing/github-actions-runbook.md#excalidraw).
+
 [Quality gates у GitHub Actions](docs/testing/quality-gates.md) описує умови проходження PR та публікації Linux-артефакту.
 
 ```bash

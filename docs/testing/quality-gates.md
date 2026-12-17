@@ -1,5 +1,7 @@
 # Quality gates у GitHub Actions
 
+Щоб налаштувати перевірки у своїй копії LMS, пройдіть [покроковий runbook з прикладами YAML](github-actions-runbook.md). Він охоплює перший PR, обов’язковий статус для `main` і ручне схвалення деморелізу.
+
 Workflow `CI and Linux release` запускається на кожному PR, у merge queue, після push у `main` і вручну. Першою стартує лише джоба `Build` (`npm run build`). Після успішної збірки паралельно запускаються `Unit coverage and integration` і чотири перевірки з таблиці. Для проходження `Quality gates` потрібен успіх збірки та всіх п’яти перевірок.
 
 `Unit coverage and integration` запускає `npm run coverage:unit` і `npm run test:integration` з тимчасовою SQLite. Пороги для `src/modules/*/rules.ts` становлять 98% рядків і 89% гілок. LCOV доступний в артефакті `unit-coverage`.
