@@ -72,7 +72,7 @@ JSON mutations мають `Content-Type: application/json` та `Origin: <APP_UR
 | POST | `…/chapters/:chapterId/progress` | `{done:true}` — прочитаний конспект |
 | POST | `…/chapters/:chapterId/homework` | `{content:"…"}` |
 | PATCH | `/api/courses/:courseId/reviews/:submissionId` | `{status:"ACCEPTED"|"REVISION",feedback}` |
-| POST | `/api/courses/:courseId/attachments` | Admin multipart, поле `file` |
+| POST | `/api/courses/:courseId/attachments` | [Завантаження файлу](#завантаження-файлу) адміністратором: multipart, поле `file` |
 | GET/DELETE | `/api/courses/:courseId/attachments/:fileId` | Authorized download / admin delete |
 
 Course fields: `title`, `description`, `category`, `published` (boolean).
@@ -81,6 +81,22 @@ Exercise: `title`, `kind: QUIZ|CODE`, `prompt`, `options:string[]`, `answer:numb
 (index від 0), `starter:string`, `tests:[{input:unknown[],expected:unknown}]`.
 PATCH у lite — збереження повної форми: пропущені необов’язкові поля отримують
 defaults, тому надсилайте всі поля, які потрібно зберегти.
+
+### Завантаження файлу
+
+`POST /api/courses/:courseId/attachments` приймає `multipart/form-data` з файлом у полі `file`. Потрібні сесія адміністратора та заголовок `Origin`. Права перевіряються до читання тіла запиту.
+
+| HTTP-код | Коли | Тіло відповіді |
+| --- | --- | --- |
+| `201` | Файл збережено. | `{"id":"…"}` |
+| `400` | Тіло не є коректною формою (JSON чи інший `Content-Type`, пошкоджений multipart, порожнє тіло) або у формі немає файлу в полі `file`. | `{"error":"Оберіть файл"}` |
+| `400` | Файл порожній або більший за 5 MiB. | `{"error":"Файл має бути від 1 байта до 5 MB"}` |
+| `400` | Недозволене розширення файлу. | `{"error":"Дозволено PDF, TXT, MD, CSV, JSON, PNG, JPG, ZIP"}` |
+| `401` | Сесія відсутня або недійсна. | `{"error":"Увійдіть до облікового запису"}` |
+| `403` | Користувач не має ролі адміністратора. | `{"error":"Потрібні права адміністратора"}` |
+| `403` | Заголовок `Origin` відсутній або не збігається з джерелом застосунку. | `{"error":"Неприпустиме джерело запиту"}` |
+| `404` | Курсу немає, а файл у запиті є. | `{"error":"Курс не знайдено"}` |
+| `413` | Усе тіло запиту більше за 5 MiB + 8 KiB. | `{"error":"Завеликий запит"}` |
 
 ### Видалення користувача
 

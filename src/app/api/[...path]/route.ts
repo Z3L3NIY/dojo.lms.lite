@@ -33,11 +33,11 @@ import {
 import {
   appOrigin,
   checkOrigin,
-  boundedBody,
+  fileBody,
   jsonBody,
   errorResponse,
 } from "@/platform/http";
-import { AppError, demand } from "@/platform/errors";
+import { AppError } from "@/platform/errors";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ path: string[] }> };
@@ -149,14 +149,7 @@ async function dispatch(request: Request, context: Context) {
         }
         requireAdmin(user);
         if (p.length === 3 && method === "POST") {
-          const raw = await boundedBody(request, 5 * 1024 * 1024 + 8192);
-          const data = await new Request(request.url, {
-            method: "POST",
-            headers: request.headers,
-            body: new Uint8Array(raw),
-          }).formData();
-          const file = data.get("file");
-          demand(file instanceof File, 400, "Оберіть файл");
+          const file = await fileBody(request, 5 * 1024 * 1024 + 8192);
           return Response.json(await uploadAttachment(user, courseId, file), {
             status: 201,
           });
