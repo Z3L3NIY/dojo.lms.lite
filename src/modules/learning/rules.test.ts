@@ -12,6 +12,10 @@ test("progress handles empty courses and clamps counts", () => {
   assert.equal(completionPercent(2, 5), 100);
   assert.equal(completionPercent(2, -1), 0);
 });
+test("progress reaches 100% only when every chapter is complete", () => {
+  assert.equal(completionPercent(200, 199), 99);
+  assert.equal(completionPercent(200, 200), 100);
+});
 test("completion requires reading, all exercises and accepted homework", () => {
   assert.equal(chapterComplete(true, 0, false), true);
   assert.equal(chapterComplete(true, 0, true, "ACCEPTED"), true);
