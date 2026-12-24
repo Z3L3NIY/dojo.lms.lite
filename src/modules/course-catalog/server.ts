@@ -7,9 +7,9 @@ import { hasAccess } from "@/modules/course-roster/server";
 export function listCourses(search = "", category = "") {
   return all<Course & { chapter_count: number }>(
     `SELECT c.*,(SELECT COUNT(*) FROM chapters h WHERE h.course_id=c.id AND h.published=1) chapter_count
-    FROM courses c WHERE c.published=1 AND (c.title LIKE ? OR c.description LIKE ?) AND (?='' OR c.category=?) ORDER BY c.created_at DESC LIMIT 200`,
-    "%" + search.slice(0, 100) + "%",
-    "%" + search.slice(0, 100) + "%",
+    FROM courses c WHERE c.published=1 AND (contains_ci(c.title,?) OR contains_ci(c.description,?)) AND (?='' OR c.category=?) ORDER BY c.created_at DESC LIMIT 200`,
+    search.slice(0, 100),
+    search.slice(0, 100),
     category,
     category,
   );

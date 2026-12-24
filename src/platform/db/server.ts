@@ -67,6 +67,15 @@ export function db() {
       CREATE INDEX IF NOT EXISTS attachments_course ON attachments(course_id);
       PRAGMA user_version=1;
     `);
+    // SQLite LIKE ignores case only for ASCII and treats % and _ as wildcards.
+    connection.function(
+      "contains_ci",
+      { deterministic: true },
+      (text, query) =>
+        Number(
+          String(text).toLowerCase().includes(String(query).toLowerCase()),
+        ),
+    );
     globals.liteDb = connection;
   }
   return globals.liteDb;

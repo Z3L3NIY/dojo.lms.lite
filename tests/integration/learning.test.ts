@@ -129,6 +129,40 @@ describe("course catalog", () => {
     assert.deepEqual(matches.sort(), [byTitle, byDescription].sort());
   });
 
+  test("ignores letter case in Ukrainian and Latin search", () => {
+    const course = addCourse("Перші кроки: Її Ґанок", {
+      description: "Вправи з JavaScript для Європи",
+    });
+
+    for (const query of [
+      "Перші",
+      "перші",
+      "ПЕРШІ",
+      "її ґанок",
+      "ЄВРОПИ",
+      "javascript",
+      "JAVASCRIPT",
+    ])
+      assert.deepEqual(
+        listCourses(query).map(({ id }) => id),
+        [course],
+        query,
+      );
+  });
+
+  test("treats % and _ in search as normal characters", () => {
+    const percent = addCourse("Покриття 100% коду");
+    const underscore = addCourse("Змінні", { description: "Стиль snake_case" });
+    const found = (query: string) => listCourses(query).map(({ id }) => id);
+
+    assert.deepEqual(found("%"), [percent]);
+    assert.deepEqual(found("_"), [underscore]);
+    assert.deepEqual(found("100% КОДУ"), [percent]);
+    assert.deepEqual(found("0%к"), []);
+    assert.deepEqual(found("snake_case"), [underscore]);
+    assert.deepEqual(found("s_ake"), []);
+  });
+
   test("counts published chapters separately for each course", () => {
     const other = addCourse("Інший курс");
     addChapter("Опублікований розділ");
