@@ -73,7 +73,7 @@ JSON mutations мають `Content-Type: application/json` та `Origin: <APP_UR
 | POST | `…/chapters/:chapterId/homework` | `{content:"…"}` |
 | PATCH | `/api/courses/:courseId/reviews/:submissionId` | `{status:"ACCEPTED"|"REVISION",feedback}` |
 | POST | `/api/courses/:courseId/attachments` | [Завантаження файлу](#завантаження-файлу) адміністратором: multipart, поле `file` |
-| GET/DELETE | `/api/courses/:courseId/attachments/:fileId` | Authorized download / admin delete |
+| GET/DELETE | `/api/courses/:courseId/attachments/:fileId` | Authorized download / [видалення файлу](#видалення-файлу) адміністратором |
 
 Course fields: `title`, `description`, `category`, `published` (boolean).
 Chapter: `title`, `notes`, `video_url`, `homework`, `published`.
@@ -97,6 +97,19 @@ defaults, тому надсилайте всі поля, які потрібно
 | `403` | Заголовок `Origin` відсутній або не збігається з джерелом застосунку. | `{"error":"Неприпустиме джерело запиту"}` |
 | `404` | Курсу немає, а файл у запиті є. | `{"error":"Курс не знайдено"}` |
 | `413` | Усе тіло запиту більше за 5 MiB + 8 KiB. | `{"error":"Завеликий запит"}` |
+
+### Видалення файлу
+
+`DELETE /api/courses/:courseId/attachments/:fileId` остаточно видаляє файл курсу. Потрібні сесія адміністратора та заголовок `Origin`. Тіло запиту не потрібне.
+
+| HTTP-код | Коли | Тіло відповіді |
+| --- | --- | --- |
+| `200` | Файл видалено. | `{"ok":true}` |
+| `401` | Сесія відсутня або недійсна. | `{"error":"Увійдіть до облікового запису"}` |
+| `403` | Користувач не має ролі адміністратора. | `{"error":"Потрібні права адміністратора"}` |
+| `403` | Заголовок `Origin` відсутній або не збігається з джерелом застосунку. | `{"error":"Неприпустиме джерело запиту"}` |
+| `404` | Курсу немає. | `{"error":"Курс не знайдено"}` |
+| `404` | Файлу з таким ID у цьому курсі немає: ID невідомий, файл уже видалено або він належить іншому курсу (тоді файл залишається). | `{"error":"Файл не знайдено"}` |
 
 ### Видалення користувача
 
