@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { listCourses, categories } from "@/modules/course-catalog/server";
+import { firstValue } from "@/platform/http";
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string }>;
+  searchParams: Promise<{
+    q?: string | string[];
+    category?: string | string[];
+  }>;
 }) {
   const query = await searchParams;
-  const courses = listCourses(query.q, query.category);
+  const q = firstValue(query.q);
+  const category = firstValue(query.category);
+  const courses = listCourses(q, category);
   return (
     <>
       <p className="eyebrow">{"// навчальний простір"}</p>
@@ -18,13 +24,13 @@ export default async function Page({
           <input
             type="search"
             name="q"
-            defaultValue={query.q}
+            defaultValue={q}
             placeholder="Назва або опис курсу"
           />
         </label>
         <label>
           Категорія
-          <select name="category" defaultValue={query.category || ""}>
+          <select name="category" defaultValue={category || ""}>
             <option value="">Усі категорії</option>
             {categories().map((c) => (
               <option key={c.category}>{c.category}</option>

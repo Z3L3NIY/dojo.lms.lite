@@ -6,6 +6,7 @@ import {
   jsonBody,
   boundedBody,
   fileBody,
+  firstValue,
   errorResponse,
   appOrigin,
 } from "./http";
@@ -98,6 +99,12 @@ test("file transport does not hide server errors as invalid input", async (t) =>
     ),
     { message: "disk failure" },
   );
+});
+test("a repeated query parameter resolves to its first value", () => {
+  assert.equal(firstValue(["a", "b"]), "a");
+  assert.equal(firstValue(["", "b"]), "");
+  assert.equal(firstValue("a,b"), "a,b");
+  assert.equal(firstValue(undefined), undefined);
 });
 test("public error responses expose validation but not internal details", async (t) => {
   assert.doesNotThrow(() => demand(true, 400, "bad"));
