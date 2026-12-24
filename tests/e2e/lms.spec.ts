@@ -275,6 +275,57 @@ test('catalog filters and mobile layout remain usable', async ({ page }) => {
   });
 });
 
+test('catalog filter form follows the URL after reset, Back and Forward', async ({
+  page,
+}) => {
+  const category = 'Автоматизація';
+  const search = page.getByLabel('Пошук', { exact: true });
+  const select = page.getByRole('combobox', { name: 'Категорія' });
+  const submit = page.getByRole('button', { name: 'Знайти', exact: true });
+  const reset = page.getByRole('link', { name: 'Скинути', exact: true });
+  const expectForm = async (q: string, selected: string) => {
+    await expect
+      .poll(() => {
+        const { pathname, searchParams } = new URL(page.url());
+        return [
+          pathname,
+          searchParams.get('q') ?? '',
+          searchParams.get('category') ?? '',
+        ];
+      })
+      .toEqual(['/courses', q, selected]);
+    await expect(search).toHaveValue(q);
+    await expect(select).toHaveValue(selected);
+  };
+
+  await test.step('reset clears values that were not submitted', async () => {
+    await page.goto('/courses');
+    await search.fill('not submitted');
+    await select.selectOption(category);
+    await reset.click();
+    await expectForm('', '');
+  });
+  await test.step('Back and Forward after a search', async () => {
+    await search.fill('Перші');
+    await select.selectOption(category);
+    await submit.click();
+    await expectForm('Перші', category);
+    await page.goBack();
+    await expectForm('', '');
+    await page.goForward();
+    await expectForm('Перші', category);
+  });
+  await test.step('reset after a search, then Back and Forward', async () => {
+    await search.fill('not submitted');
+    await reset.click();
+    await expectForm('', '');
+    await page.goBack();
+    await expectForm('Перші', category);
+    await page.goForward();
+    await expectForm('', '');
+  });
+});
+
 test('exercise editor keeps an empty starter and shows the example only for a new exercise', async ({
   page,
 }) => {
