@@ -275,6 +275,58 @@ test('catalog filters and mobile layout remain usable', async ({ page }) => {
   });
 });
 
+test('exercise editor keeps an empty starter and shows the example only for a new exercise', async ({
+  page,
+}) => {
+  await login(page);
+  const id = await createCourse(page.request, {
+    title: 'Empty starter ' + Date.now(),
+  });
+  const chapter = await page.request.post('/api/courses/' + id + '/chapters', {
+    headers: { Origin: origin },
+    data: { title: 'Starter chapter', published: true },
+  });
+  expect(chapter.status()).toBe(201);
+  const chapterId = (await chapter.json()).id;
+  const exercise = await page.request.post(
+    '/api/courses/' + id + '/chapters/' + chapterId + '/exercises',
+    {
+      headers: { Origin: origin },
+      data: {
+        title: 'No starter',
+        kind: 'CODE',
+        prompt: 'Return the argument',
+        tests: [{ input: [1], expected: 1 }],
+      },
+    },
+  );
+  expect(exercise.status()).toBe(201);
+  await page.goto('/admin/courses/' + id + '/chapters/' + chapterId);
+  const editor = (summary: string) =>
+    page
+      .locator('details')
+      .filter({ has: page.locator('summary', { hasText: summary }) });
+  const starter = 'Стартовий JavaScript — функція solve';
+  await editor('Нова вправа').locator('summary').click();
+  await expect(
+    editor('Нова вправа').getByRole('textbox', { name: starter, exact: true }),
+  ).toHaveValue('function solve(a, b) {\n  return a + b;\n}');
+  await editor('No starter').locator('summary').click();
+  await expect(
+    editor('No starter').getByRole('textbox', { name: starter, exact: true }),
+  ).toHaveValue('');
+  await editor('No starter')
+    .getByRole('button', { name: 'Зберегти вправу', exact: true })
+    .click();
+  await expect(editor('No starter').getByRole('status')).toHaveText(
+    'Збережено',
+  );
+  const data = await page.request.get(
+    '/api/admin/courses/' + id + '/chapters/' + chapterId,
+  );
+  expect((await data.json()).exercises[0].starter).toBe('');
+});
+
 test('admin authors an exercise and uploads a downloadable course file', async ({
   page,
 }) => {

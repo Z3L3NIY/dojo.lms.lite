@@ -193,7 +193,7 @@ export function ExerciseForm({
           name="starter"
           maxLength={20000}
           defaultValue={
-            exercise?.starter || "function solve(a, b) {\n  return a + b;\n}"
+            exercise?.starter ?? "function solve(a, b) {\n  return a + b;\n}"
           }
         />
       </label>
