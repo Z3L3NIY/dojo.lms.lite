@@ -147,13 +147,18 @@ export function courseProgress(user: User, courseId: string) {
     user.id,
     courseId,
   );
-  const completed = chapters.filter((c) =>
-    chapterComplete(!!c.done, c.pending, !!c.homework, c.status),
-  ).length;
+  const incomplete = chapters.filter(
+    (c) => !chapterComplete(!!c.done, c.pending, !!c.homework, c.status),
+  );
+  const completed = chapters.length - incomplete.length;
+  // A chapter that only awaits homework review leaves the student nothing to do.
+  const actionable = incomplete.find(
+    (c) => !c.done || c.pending > 0 || c.status !== "PENDING",
+  );
   return {
     total: chapters.length,
     completed,
     percent: completionPercent(chapters.length, completed),
-    firstChapter: chapters[0]?.id,
+    continueChapter: (actionable ?? incomplete[0] ?? chapters[0])?.id,
   };
 }

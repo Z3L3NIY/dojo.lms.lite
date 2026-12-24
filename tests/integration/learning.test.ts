@@ -296,8 +296,61 @@ describe("learning progress", () => {
       total: 2,
       completed: 1,
       percent: 50,
-      firstChapter: second,
+      continueChapter: second,
     });
+  });
+
+  test("continues from the first chapter where the student still has something to do", () => {
+    enroll(student, courseId);
+    const continueChapter = () =>
+      courseProgress(student, courseId).continueChapter;
+    assert.equal(continueChapter(), undefined);
+
+    addChapter("Чернетка розділу", { published: false });
+    const first = addChapter("Перший розділ");
+    const second = addChapter("Другий розділ", { homework: "Опишіть кейс" });
+    const third = addChapter("Третій розділ");
+    const exercise = addQuiz(third);
+    assert.equal(continueChapter(), first);
+
+    markRead(student, courseId, first, true);
+    assert.equal(continueChapter(), second);
+
+    // Submitted homework is not enough while the chapter is unread.
+    submitHomework(student, courseId, second, {
+      content: "https://example.test/homework",
+    });
+    assert.equal(continueChapter(), second);
+
+    // Read and awaiting review: nothing left to do here.
+    markRead(student, courseId, second, true);
+    assert.equal(continueChapter(), third);
+
+    // Read, but the exercise is not passed yet.
+    markRead(student, courseId, third, true);
+    assert.equal(continueChapter(), third);
+
+    // Only the homework review is left.
+    submitExercise(student, courseId, third, exercise, { answer: 1 });
+    assert.equal(continueChapter(), second);
+
+    const fourth = addChapter("Четвертий розділ");
+    assert.equal(continueChapter(), fourth);
+
+    const [submission] = courseSubmissions(admin, courseId);
+    reviewHomework(admin, courseId, submission.id, {
+      status: "REVISION",
+      feedback: "Додайте деталі",
+    });
+    assert.equal(continueChapter(), second);
+
+    reviewHomework(admin, courseId, submission.id, {
+      status: "ACCEPTED",
+      feedback: "",
+    });
+    markRead(student, courseId, fourth, true);
+    assert.equal(courseProgress(student, courseId).percent, 100);
+    assert.equal(continueChapter(), first);
   });
 
   test("resets every student's attempts for an edited exercise and preserves other attempts", () => {
