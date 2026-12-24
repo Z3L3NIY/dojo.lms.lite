@@ -30,8 +30,8 @@ export default async function Page() {
               <span className="mono">{c.percent}%</span>
               <Link
                 href={
-                  c.firstChapter
-                    ? "/learn/" + c.id + "/" + c.firstChapter
+                  c.continueChapter
+                    ? "/learn/" + c.id + "/" + c.continueChapter
                     : "/courses/" + c.id
                 }
               >
