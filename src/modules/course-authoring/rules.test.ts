@@ -192,6 +192,19 @@ describe("chapter validation", () => {
     );
   });
 
+  test("stores a blank homework assignment as an empty string", () => {
+    for (const homework of ["", "   ", "\r\n\t\n", "\u00a0"])
+      assert.equal(chapterSchema.parse({ ...chapter, homework }).homework, "");
+  });
+
+  test("preserves leading and trailing spaces of a homework assignment", () => {
+    const homework = "    const answer = 42;\n\nПоясніть код.  ";
+    assert.equal(
+      chapterSchema.parse({ ...chapter, homework }).homework,
+      homework,
+    );
+  });
+
   test("rejects a homework assignment longer than 10,000 characters", () => {
     assertInvalidField(
       chapterSchema.safeParse({ ...chapter, homework: "а".repeat(10_001) }),

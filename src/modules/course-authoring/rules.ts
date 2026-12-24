@@ -26,7 +26,12 @@ export const chapterSchema = z.object({
   title,
   notes: z.string().max(60000).default(""),
   video_url: safeUrl.default(""),
-  homework: z.string().max(10000).default(""),
+  // Any non-empty homework is a task the student must submit, so blank means none.
+  homework: z
+    .string()
+    .max(10000)
+    .transform((value) => (value.trim() ? value : ""))
+    .default(""),
   published: z.boolean().default(false),
 });
 export const exerciseSchema = z
