@@ -64,6 +64,9 @@ export async function fileBody(request: Request, max: number) {
   demand(file instanceof File, 400, "Оберіть файл");
   return file;
 }
+export function firstValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
 export function errorResponse(error: unknown) {
   if (error instanceof ZodError)
     return Response.json(
