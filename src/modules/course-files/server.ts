@@ -57,5 +57,10 @@ export function deleteAttachment(
 ) {
   requireAdmin(user);
   requireCourseAccess(user, courseId);
-  run("DELETE FROM attachments WHERE id=? AND course_id=?", id, courseId);
+  const result = run(
+    "DELETE FROM attachments WHERE id=? AND course_id=?",
+    id,
+    courseId,
+  );
+  demand(result.changes > 0, 404, "Файл не знайдено");
 }

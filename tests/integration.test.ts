@@ -235,7 +235,21 @@ test("complete LMS workflow, permissions, persistence and atomic cascades", asyn
   assert.throws(() => attachment(student, course.id, file.id), { status: 403 });
   changeEnrollment(admin, course.id, student.email);
   assert.equal(studentCourses(student)[0].percent, 100);
+  const fileNotFound = { status: 404, message: "Файл не знайдено" };
+  assert.throws(
+    () => deleteAttachment(admin, course.id, "unknown"),
+    fileNotFound,
+  );
+  assert.throws(
+    () => deleteAttachment(admin, foreign.id, file.id),
+    fileNotFound,
+  );
+  assert.equal(courseAttachments(student, course.id).length, 1);
   deleteAttachment(admin, course.id, file.id);
+  assert.throws(
+    () => deleteAttachment(admin, course.id, file.id),
+    fileNotFound,
+  );
   assert.equal(courseAttachments(student, course.id).length, 0);
   saveExercise(admin, course.id, first.id, quiz.id, {
     title: "Updated question",
