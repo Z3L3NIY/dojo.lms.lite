@@ -47,6 +47,23 @@ export async function jsonBody(request: Request) {
     throw new AppError(400, "Некоректний JSON");
   }
 }
+export async function fileBody(request: Request, max: number) {
+  const body = await boundedBody(request, max);
+  const form = new Request(request.url, {
+    method: "POST",
+    headers: request.headers,
+    body: new Uint8Array(body),
+  });
+  let file: FormDataEntryValue | null = null;
+  try {
+    file = (await form.formData()).get("file");
+  } catch (error) {
+    // The body is already in memory, so a TypeError means it is not a valid form.
+    if (!(error instanceof TypeError)) throw error;
+  }
+  demand(file instanceof File, 400, "Оберіть файл");
+  return file;
+}
 export function errorResponse(error: unknown) {
   if (error instanceof ZodError)
     return Response.json(

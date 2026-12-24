@@ -5,6 +5,7 @@ import {
   checkOrigin,
   jsonBody,
   boundedBody,
+  fileBody,
   errorResponse,
   appOrigin,
 } from "./http";
@@ -41,6 +42,62 @@ test("JSON transport rejects wrong media, malformed JSON, empty and oversized st
   await assert.rejects(boundedBody(new Request("http://localhost")), {
     status: 400,
   });
+});
+test("file transport returns the file and rejects every unusable form with 400", async () => {
+  const multipart = "multipart/form-data; boundary=XX";
+  const part = (disposition: string) =>
+    `--XX\r\nContent-Disposition: form-data; ${disposition}\r\n\r\nhi\r\n--XX--\r\n`;
+  const valid = part('name="file"; filename="a.txt"');
+  const request = (body: string, type?: string) =>
+    new Request("http://localhost", {
+      method: "POST",
+      headers: type ? { "content-type": type } : {},
+      body: new TextEncoder().encode(body),
+    });
+  const file = await fileBody(request(valid, multipart), 1024);
+  assert.equal(file.name, "a.txt");
+  assert.equal(await file.text(), "hi");
+  for (const [name, body, type] of [
+    ["JSON", "{}", "application/json"],
+    ["broken multipart", "garbage", multipart],
+    ["truncated multipart", valid.slice(0, 60), multipart],
+    ["multipart without boundary", valid, "multipart/form-data"],
+    ["empty body without type", "", undefined],
+    ["empty multipart body", "", multipart],
+    ["form without file", part('name="other"'), multipart],
+    ["text in the file field", part('name="file"'), multipart],
+  ] as const)
+    await assert.rejects(
+      fileBody(request(body, type), 1024),
+      { status: 400, message: "Оберіть файл" },
+      name,
+    );
+  await assert.rejects(fileBody(request("12345", "application/json"), 4), {
+    status: 413,
+    message: "Завеликий запит",
+  });
+});
+test("file transport does not hide server errors as invalid input", async (t) => {
+  const unreadable = new Request("http://localhost", {
+    method: "POST",
+    body: "x",
+  });
+  t.mock.method(unreadable.body!, "getReader", () => ({
+    read: async () => {
+      throw new TypeError("aborted");
+    },
+  }));
+  await assert.rejects(fileBody(unreadable, 1024), { message: "aborted" });
+  t.mock.method(Request.prototype, "formData", async () => {
+    throw new Error("disk failure");
+  });
+  await assert.rejects(
+    fileBody(
+      new Request("http://localhost", { method: "POST", body: "x" }),
+      1024,
+    ),
+    { message: "disk failure" },
+  );
 });
 test("public error responses expose validation but not internal details", async (t) => {
   assert.doesNotThrow(() => demand(true, 400, "bad"));
