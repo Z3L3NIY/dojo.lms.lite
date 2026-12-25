@@ -254,6 +254,19 @@ describe("course roster", () => {
     assert.deepEqual(studentCourses(student).map(({ id }) => id), [draft]);
   });
 
+  test("lets an admin participate and keeps their access after removal", () => {
+    changeEnrollment(admin, courseId, admin.email);
+
+    assert.deepEqual(roster(admin, courseId), [admin]);
+    assert.deepEqual(studentCourses(admin).map(({ id }) => id), [courseId]);
+
+    changeEnrollment(admin, courseId, admin.email, true);
+
+    assert.deepEqual(roster(admin, courseId), []);
+    assert.deepEqual(studentCourses(admin), []);
+    assert.deepEqual(requireCourseAccess(admin, courseId), admin);
+  });
+
   test("rejects roster changes by a student even after enrollment", () => {
     enroll(student, courseId);
 
