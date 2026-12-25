@@ -84,6 +84,21 @@ test("authentication, CSRF, malformed JSON and removed integrations", async ({
     ).status(),
   ).toBe(403);
 });
+test("validation errors are in Ukrainian", async ({ request }) => {
+  await apiLogin(request);
+  const headers = { Origin: origin };
+  const courseId = await createCourse(request, { published: false });
+  const students = "/api/courses/" + courseId + "/students";
+  for (const data of [{ email: "a@b" }, {}]) {
+    const response = await request.post(students, { headers, data });
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({ error: "Вкажіть коректний email" });
+  }
+  const untitled = await request.post("/api/courses", { headers, data: {} });
+  expect(untitled.status()).toBe(400);
+  expect(await untitled.json()).toEqual({ error: "Обов’язкове поле: title" });
+  await request.delete("/api/courses/" + courseId, { headers, data: {} });
+});
 test("draft privacy, scoped chapter access, multipart attachments and deletion", async ({
   request,
   playwright,

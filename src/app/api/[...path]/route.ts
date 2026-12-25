@@ -125,7 +125,7 @@ async function dispatch(request: Request, context: Context) {
       ) {
         requireAdmin(user);
         const data = z
-          .object({ email: z.email() })
+          .object({ email: z.email("Вкажіть коректний email") })
           .parse(await jsonBody(request));
         changeEnrollment(user, courseId, data.email, method === "DELETE");
         return Response.json({ ok: true });

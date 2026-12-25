@@ -1,5 +1,7 @@
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { AppError, demand } from "./errors";
+import { validationMessage } from "./validation";
+z.config({ customError: validationMessage });
 export function appOrigin() {
   const value = process.env.APP_URL || "http://localhost:3000";
   const url = new URL(value);
