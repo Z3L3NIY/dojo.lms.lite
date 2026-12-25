@@ -44,7 +44,8 @@ type Context = { params: Promise<{ path: string[] }> };
 async function dispatch(request: Request, context: Context) {
   try {
     const { path: p } = await context.params;
-    const method = request.method;
+    // Next.js runs the GET handler for HEAD and drops the response body.
+    const method = request.method === "HEAD" ? "GET" : request.method;
     const cookieStore = await cookies();
     const token = cookieStore.get("dojo_session")?.value;
     const user = sessionUser(token);
