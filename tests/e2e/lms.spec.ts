@@ -494,3 +494,90 @@ test('upload form rejects an empty or oversized file without sending it', async 
     data: {},
   });
 });
+
+test('a network failure shows a Ukrainian error and keeps the input', async ({
+  page,
+}) => {
+  const error = page.locator('p.error');
+  const failRequest = async (url: string, buttonName: string) => {
+    const button = page.getByRole('button', { name: buttonName, exact: true });
+    await page.route(url, (route) => route.abort('internetdisconnected'));
+    await button.click();
+    await expect(error).toHaveText('Помилка мережі');
+    await expect(button).toBeEnabled();
+    await page.unroute(url);
+  };
+
+  await page.goto('/sign-in');
+  const email = page.getByLabel('Email', { exact: true });
+  await email.fill('admin@dojo.test');
+  await page.getByLabel('Пароль', { exact: true }).fill('Admin-demo-2026!');
+  await failRequest('**/api/auth/sign-in', 'Увійти');
+  await expect(email).toHaveValue('admin@dojo.test');
+
+  await login(page);
+  const id = await createCourse(page.request);
+  const post = async (path: string, data: Record<string, unknown>) => {
+    const response = await page.request.post('/api/courses/' + id + path, {
+      headers: { Origin: origin },
+      data,
+    });
+    expect(response.status()).toBe(201);
+    return (await response.json()).id as string;
+  };
+  const chapterId = await post('/chapters', {
+    title: 'Network chapter',
+    published: true,
+  });
+  const exercises = '/chapters/' + chapterId + '/exercises';
+  await post(exercises, {
+    title: 'Network quiz',
+    kind: 'QUIZ',
+    prompt: 'Choose',
+    options: ['First', 'Second'],
+    answer: 1,
+  });
+  await post(exercises, {
+    title: 'Network code',
+    kind: 'CODE',
+    prompt: 'Return the argument',
+    tests: [{ input: [1], expected: 1 }],
+  });
+
+  await page.goto('/admin/courses/' + id);
+  const file = page.getByLabel('Файл до 5 MB', { exact: true });
+  await file.setInputFiles({
+    name: 'kept.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('kept'),
+  });
+  await failRequest('**/attachments', 'Додати файл');
+  await expect(file).toHaveValue(/kept\.txt$/);
+
+  const openExercises = async () => {
+    await page.goto('/learn/' + id + '/' + chapterId);
+    await page.getByRole('tab', { name: 'Вправи', exact: true }).click();
+  };
+  await openExercises();
+  const option = page.getByLabel('Second', { exact: true });
+  await option.check();
+  await failRequest('**/attempt', 'Перевірити відповідь');
+  await expect(option).toBeChecked();
+
+  await openExercises();
+  const code = page.getByRole('textbox', { name: 'JavaScript', exact: true });
+  await code.fill('function solve(a) { return a; }');
+  await failRequest('**/attempt', 'Запустити тести');
+  await expect(code).toHaveValue('function solve(a) { return a; }');
+  // The student's own error must not turn into a network error.
+  await code.fill("function solve() { throw new TypeError('Failed to fetch'); }");
+  await page
+    .getByRole('button', { name: 'Запустити тести', exact: true })
+    .click();
+  await expect(error).toHaveText('Failed to fetch');
+
+  await page.request.delete('/api/courses/' + id, {
+    headers: { Origin: origin },
+    data: {},
+  });
+});
