@@ -289,7 +289,12 @@ describe("quiz validation", () => {
 
   test("rejects a ninth option", () => {
     const options = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
-    assertInvalidField(exerciseSchema.safeParse({ ...quiz, options }), "options");
+    const result = exerciseSchema.safeParse({ ...quiz, options });
+    assertInvalidField(result, "options");
+    assert.equal(
+      result.error?.issues[0].message,
+      "Додайте 2–8 варіантів і правильний номер відповіді",
+    );
   });
 
   test("reports the index of an option that is empty after trimming", () => {
