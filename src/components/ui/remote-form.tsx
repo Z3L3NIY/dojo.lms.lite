@@ -97,12 +97,23 @@ export function UploadForm({ courseId }: { courseId: string }) {
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
+    const body = new FormData(form);
+    const file = body.get("file");
+    // The server stops reading an oversized body, so its 413 may never reach
+    // the browser. Same limit and message as course-files/server.ts.
+    if (
+      file instanceof File &&
+      (file.size === 0 || file.size > 5 * 1024 * 1024)
+    ) {
+      setError("Файл має бути від 1 байта до 5 MB");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const response = await fetch(
         "/api/courses/" + courseId + "/attachments",
-        { method: "POST", body: new FormData(form) },
+        { method: "POST", body },
       );
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
