@@ -1,8 +1,9 @@
 "use client";
 import { useState, type ReactNode, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { request } from "@/platform/request";
 export async function send(url: string, method: string, data: unknown) {
-  const response = await fetch(url, {
+  const response = await request(url, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -111,7 +112,7 @@ export function UploadForm({ courseId }: { courseId: string }) {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
+      const response = await request(
         "/api/courses/" + courseId + "/attachments",
         { method: "POST", body },
       );
