@@ -429,13 +429,43 @@ describe("learning progress", () => {
 });
 
 describe("homework", () => {
-  test("updates a pending submission in place", () => {
+  test("keeps a pending submission unchanged when it is sent again", () => {
+    const chapter = addChapter("Робота з API", {
+      homework: "Перевірте відповідь сервера",
+    });
+    enroll(student, courseId);
+    submitHomework(student, courseId, chapter, { content: "Перший варіант" });
+    // An old timestamp shows any write, even within the same millisecond.
+    run("UPDATE submissions SET updated_at = 1");
+    const original = courseSubmissions(admin, courseId);
+
+    assert.throws(
+      () => submitHomework(student, courseId, chapter, { content: "Другий варіант" }),
+      { status: 409, message: "Робота вже очікує перевірки" },
+    );
+    // Field validation still comes before the status check.
+    assert.throws(
+      () => submitHomework(student, courseId, chapter, { content: " " }),
+      { name: "ZodError" },
+    );
+
+    assert.equal(original.length, 1);
+    assert.equal(original[0].content, "Перший варіант");
+    assert.equal(original[0].status, "PENDING");
+    assert.deepEqual(courseSubmissions(admin, courseId), original);
+  });
+
+  test("updates the submission in place when it is resubmitted after a revision", () => {
     const chapter = addChapter("Робота з API", {
       homework: "Перевірте відповідь сервера",
     });
     enroll(student, courseId);
     submitHomework(student, courseId, chapter, { content: "Перший варіант" });
     const [original] = courseSubmissions(admin, courseId);
+    reviewHomework(admin, courseId, original.id, {
+      status: "REVISION",
+      feedback: "Додайте код відповіді",
+    });
 
     submitHomework(student, courseId, chapter, { content: "  Другий варіант  " });
 

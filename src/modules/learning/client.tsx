@@ -123,9 +123,14 @@ export function Lesson({
               <div className="panel">
                 <strong>{statusLabels[submission.status]}</strong>
                 {submission.feedback ? <p>{submission.feedback}</p> : null}
+                {submission.status === "PENDING" ? (
+                  <div className="prose" style={{ whiteSpace: "pre-wrap" }}>
+                    {submission.content}
+                  </div>
+                ) : null}
               </div>
             ) : null}
-            {submission?.status !== "ACCEPTED" ? (
+            {!submission || submission.status === "REVISION" ? (
               <RemoteForm
                 url={base + "/homework"}
                 label={submission ? "Надіслати повторно" : "Надіслати роботу"}
@@ -141,9 +146,10 @@ export function Lesson({
                   />
                 </label>
               </RemoteForm>
-            ) : (
+            ) : null}
+            {submission?.status === "ACCEPTED" ? (
               <p className="success">✓ Домашнє завдання зараховано</p>
-            )}
+            ) : null}
           </div>
         ) : null}
         {tab === "exercises" ? (
