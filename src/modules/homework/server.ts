@@ -15,15 +15,13 @@ export function submitHomework(
   const { current, chapter } = accessibleChapter(user, courseId, chapterId);
   demand(chapter.homework, 400, "Для цього розділу немає ДЗ");
   const data = submissionSchema.parse(input);
-  demand(
-    one<{ status: string }>(
-      "SELECT status FROM submissions WHERE user_id=? AND chapter_id=?",
-      current.id,
-      chapterId,
-    )?.status !== "ACCEPTED",
-    409,
-    "Роботу вже зараховано",
-  );
+  const status = one<{ status: string }>(
+    "SELECT status FROM submissions WHERE user_id=? AND chapter_id=?",
+    current.id,
+    chapterId,
+  )?.status;
+  demand(status !== "ACCEPTED", 409, "Роботу вже зараховано");
+  demand(status !== "PENDING", 409, "Робота вже очікує перевірки");
   run(
     `INSERT INTO submissions VALUES (?,?,?,?,'PENDING','',?) ON CONFLICT(user_id,chapter_id) DO UPDATE SET content=excluded.content,status='PENDING',feedback='',updated_at=excluded.updated_at`,
     randomUUID(),

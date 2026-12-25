@@ -1,4 +1,11 @@
-import { test, expect, login, origin, createCourse } from '../support/helpers';
+import {
+  test,
+  expect,
+  login,
+  apiLogin,
+  origin,
+  createCourse,
+} from '../support/helpers';
 
 test('root redirects to courses; registration, session persistence and logout over HTTP', { tag: '@smoke' }, async ({
   page,
@@ -680,4 +687,106 @@ test('lesson tabs: arrows move the focus, Enter and Space open a tab', async ({
   await press('Space');
   await expectOpen('Конспект');
   await expect(tab('Конспект')).toBeFocused();
+});
+
+test('pending homework is read-only until the admin asks for a revision', async ({
+  page,
+  browser,
+}) => {
+  const adminContext = await browser.newContext({ baseURL: origin });
+  const admin = adminContext.request;
+  await apiLogin(admin);
+  const courseId = await createCourse(admin);
+  const chapter = await admin.post('/api/courses/' + courseId + '/chapters', {
+    headers: { Origin: origin },
+    data: {
+      title: 'Pending chapter',
+      published: true,
+      homework: 'Describe the result',
+    },
+  });
+  expect(chapter.status()).toBe(201);
+  const chapterId = (await chapter.json()).id as string;
+
+  await login(page, 'student');
+  const enrollment = await page.request.post(
+    '/api/courses/' + courseId + '/enroll',
+    { headers: { Origin: origin } },
+  );
+  expect(enrollment.status()).toBe(200);
+  const submit = (content: string) =>
+    page.request.post(
+      '/api/courses/' + courseId + '/chapters/' + chapterId + '/homework',
+      { headers: { Origin: origin }, data: { content } },
+    );
+  const panel = page.getByRole('tabpanel', { name: 'ДЗ', exact: true });
+  const answer = panel.getByRole('textbox', {
+    name: 'Відповідь або посилання',
+    exact: true,
+  });
+  const openHomework = async () => {
+    await page.goto('/learn/' + courseId + '/' + chapterId);
+    await page.getByRole('tab', { name: 'ДЗ', exact: true }).click();
+  };
+  const expectPending = async (content: string) => {
+    await expect(
+      panel.getByText('Очікує перевірки', { exact: true }),
+    ).toBeVisible();
+    // The source text is shown as is, with its line breaks.
+    expect(await panel.locator('.panel').innerText()).toContain(content);
+    await expect(panel.locator('.panel').locator('b, em, h1, a')).toHaveCount(0);
+    await expect(panel.locator('form')).toHaveCount(0);
+    await expect(panel.getByRole('textbox')).toHaveCount(0);
+    await expect(panel.getByRole('button')).toHaveCount(0);
+  };
+
+  // The form is open while the homework is sent from another tab.
+  await openHomework();
+  await expect(answer).toBeVisible();
+  const first = '# First *answer*\n<b>bold</b> https://example.test/work';
+  const created = await submit(first);
+  expect(created.status()).toBe(200);
+  expect(await created.json()).toEqual({ ok: true });
+  await answer.fill('Second answer');
+  await panel
+    .getByRole('button', { name: 'Надіслати роботу', exact: true })
+    .click();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'Робота вже очікує перевірки',
+  );
+  await expect(answer).toHaveValue('Second answer');
+
+  const repeated = await submit('Third answer');
+  expect(repeated.status()).toBe(409);
+  expect(await repeated.json()).toEqual({
+    error: 'Робота вже очікує перевірки',
+  });
+  await openHomework();
+  await expectPending(first);
+
+  const player = await page.request.get(
+    '/api/courses/' + courseId + '/chapters/' + chapterId,
+  );
+  const submissionId = (await player.json()).submission.id as string;
+  const review = await admin.patch(
+    '/api/courses/' + courseId + '/reviews/' + submissionId,
+    {
+      headers: { Origin: origin },
+      data: { status: 'REVISION', feedback: 'Add an edge case' },
+    },
+  );
+  expect(review.status()).toBe(200);
+  await adminContext.close();
+
+  await openHomework();
+  await expect(
+    panel.getByText('Потрібне доопрацювання', { exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByText('Add an edge case')).toBeVisible();
+  await expect(answer).toHaveValue(first);
+  await answer.fill('Improved answer');
+  await panel
+    .getByRole('button', { name: 'Надіслати повторно', exact: true })
+    .click();
+  await expectPending('Improved answer');
 });

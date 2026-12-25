@@ -188,7 +188,7 @@ test("complete LMS workflow, permissions, persistence and atomic cascades", asyn
       submitHomework(student, course.id, first.id, {
         content: "Overwrite accepted",
       }),
-    { status: 409 },
+    { status: 409, message: "Роботу вже зараховано" },
   );
   markRead(student, course.id, first.id, false);
   assert.equal(studentCourses(student)[0].percent, 0);
