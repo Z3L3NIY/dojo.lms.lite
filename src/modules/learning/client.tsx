@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { send, RemoteForm } from "@/components/ui/remote-form";
 import { Markdown } from "@/components/ui/markdown";
@@ -23,6 +23,7 @@ export function Lesson({
   submission: Submission;
 }) {
   const [tab, setTab] = useState("notes");
+  const [focusedTab, setFocusedTab] = useState<string | null>(null);
   const base = "/api/courses/" + chapter.course_id + "/chapters/" + chapter.id;
   const tabs = [
     ["notes", "Конспект"],
@@ -30,9 +31,34 @@ export function Lesson({
     ...(chapter.homework ? [["homework", "ДЗ"]] : []),
     ...(exercises.length ? [["exercises", "Вправи"]] : []),
   ];
+  // Arrow keys only move the focus: opening a tab unmounts the previous panel
+  // and discards text typed there, so it takes Enter, Space or a click.
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    const buttons = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'),
+    ];
+    const index = buttons.indexOf(event.target as HTMLElement);
+    const target = {
+      ArrowLeft: index - 1,
+      ArrowRight: (index + 1) % buttons.length,
+      Home: 0,
+      End: -1,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    buttons.at(target)?.focus();
+  }
   return (
     <>
-      <div className="tabs" role="tablist" aria-label="Матеріали розділу">
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label="Матеріали розділу"
+        onKeyDown={moveFocus}
+        onBlur={() => setFocusedTab(null)}
+      >
         {tabs.map(([key, label]) => (
           <button
             key={key}
@@ -41,6 +67,8 @@ export function Lesson({
             id={"tab-" + key}
             aria-controls={"panel-" + key}
             aria-selected={tab === key}
+            tabIndex={(focusedTab ?? tab) === key ? 0 : -1}
+            onFocus={() => setFocusedTab(key)}
             onClick={() => setTab(key)}
           >
             {label}
@@ -130,6 +158,18 @@ export function Lesson({
           </div>
         ) : null}
       </section>
+      {/* Empty targets keep aria-controls of the closed tabs valid. */}
+      {tabs
+        .filter(([key]) => key !== tab)
+        .map(([key]) => (
+          <section
+            key={key}
+            role="tabpanel"
+            id={"panel-" + key}
+            aria-labelledby={"tab-" + key}
+            hidden
+          />
+        ))}
     </>
   );
 }

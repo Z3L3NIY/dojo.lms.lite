@@ -581,3 +581,103 @@ test('a network failure shows a Ukrainian error and keeps the input', async ({
     data: {},
   });
 });
+
+test('lesson tabs: arrows move the focus, Enter and Space open a tab', async ({
+  page,
+}) => {
+  await login(page);
+  const id = await createCourse(page.request);
+  const post = async (path: string, data: Record<string, unknown>) => {
+    const response = await page.request.post('/api/courses/' + id + path, {
+      headers: { Origin: origin },
+      data,
+    });
+    expect(response.status()).toBe(201);
+    return (await response.json()).id as string;
+  };
+  const chapterId = await post('/chapters', {
+    title: 'Tabs chapter',
+    published: true,
+    video_url: 'https://example.com/video',
+    homework: 'Describe the result',
+  });
+  await post('/chapters/' + chapterId + '/exercises', {
+    title: 'Tabs quiz',
+    kind: 'QUIZ',
+    prompt: 'Choose',
+    options: ['First', 'Second'],
+    answer: 1,
+  });
+  await page.goto('/learn/' + id + '/' + chapterId);
+
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  const press = (key: string) => page.keyboard.press(key);
+  const expectOpen = async (name: string) => {
+    await expect(tab(name)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveCount(
+      1,
+    );
+    await expect(
+      page.getByRole('tabpanel', { name, exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+    // Every tab controls exactly one existing panel that points back to it.
+    expect(
+      await page.getByRole('tab').evaluateAll((tabs) =>
+        tabs.map((item) => {
+          const panels = document.querySelectorAll(
+            '[id="' + item.getAttribute('aria-controls') + '"]',
+          );
+          return (
+            panels.length === 1 &&
+            panels[0].getAttribute('role') === 'tabpanel' &&
+            panels[0].getAttribute('aria-labelledby') === item.id
+          );
+        }),
+      ),
+    ).toEqual([true, true, true, true]);
+  };
+
+  // Arrows wrap, Home and End jump; none of them opens a tab.
+  await tab('ДЗ').click();
+  const answer = page.getByRole('textbox', {
+    name: 'Відповідь або посилання',
+    exact: true,
+  });
+  await answer.fill('Unsaved draft');
+  await press('Shift+Tab');
+  await expect(tab('ДЗ')).toBeFocused();
+  for (const [key, name] of [
+    ['ArrowRight', 'Вправи'],
+    ['ArrowRight', 'Конспект'],
+    ['ArrowLeft', 'Вправи'],
+    ['ArrowLeft', 'ДЗ'],
+    ['Home', 'Конспект'],
+    ['End', 'Вправи'],
+    ['Home', 'Конспект'],
+  ]) {
+    await press(key);
+    await expect(tab(name)).toBeFocused();
+  }
+  for (const key of ['Shift+ArrowRight', 'Control+ArrowRight']) {
+    await press(key);
+    await expect(tab('Конспект')).toBeFocused();
+  }
+  await expectOpen('ДЗ');
+
+  // One Tab stop: Tab leaves the list, Shift+Tab returns to the open tab.
+  await press('Tab');
+  await expect(answer).toBeFocused();
+  await expect(answer).toHaveValue('Unsaved draft');
+  await press('Shift+Tab');
+  await expect(tab('ДЗ')).toBeFocused();
+
+  await press('ArrowRight');
+  await press('Enter');
+  await expectOpen('Вправи');
+  await expect(tab('Вправи')).toBeFocused();
+  await press('Home');
+  await press('Space');
+  await expectOpen('Конспект');
+  await expect(tab('Конспект')).toBeFocused();
+});
