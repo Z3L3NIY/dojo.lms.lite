@@ -451,3 +451,46 @@ test('admin authors an exercise and uploads a downloadable course file', async (
     data: {},
   });
 });
+
+test('upload form rejects an empty or oversized file without sending it', async ({
+  page,
+}) => {
+  await login(page);
+  const id = await createCourse(page.request);
+  await page.goto('/admin/courses/' + id);
+  let uploads = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/attachments'))
+      uploads++;
+  });
+  const limit = 5 * 1024 * 1024;
+  const input = page.getByLabel('Файл до 5 MB', { exact: true });
+  const button = page.getByRole('button', { name: 'Додати файл', exact: true });
+  const error = page.locator('p.error');
+  const choose = (name: string, size: number) =>
+    input.setInputFiles({
+      name,
+      mimeType: 'text/plain',
+      buffer: Buffer.alloc(size, 'a'),
+    });
+  for (const size of [6 * 1024 * 1024, limit + 1, 0]) {
+    // A reload clears the message, so each size has to produce its own.
+    await page.reload();
+    await choose('rejected.txt', size);
+    await button.click();
+    await expect(error).toHaveText('Файл має бути від 1 байта до 5 MB');
+    await expect(button).toBeEnabled();
+    expect(uploads).toBe(0);
+  }
+  await choose('exact-limit.txt', limit);
+  await button.click();
+  await expect(
+    page.getByRole('link', { name: 'exact-limit.txt', exact: true }),
+  ).toBeVisible();
+  await expect(error).toHaveCount(0);
+  expect(uploads).toBe(1);
+  await page.request.delete('/api/courses/' + id, {
+    headers: { Origin: origin },
+    data: {},
+  });
+});
