@@ -84,6 +84,80 @@ test("authentication, CSRF, malformed JSON and removed integrations", async ({
     ).status(),
   ).toBe(403);
 });
+test("HEAD matches GET on read routes and other methods still need Origin", async ({
+  request,
+  playwright,
+}) => {
+  const headers = { Origin: origin };
+  await apiLogin(request);
+  const courseId = await createCourse(request);
+  const course = "/api/courses/" + courseId;
+  const student = await playwright.request.newContext({ baseURL: origin });
+  const anonymous = await playwright.request.newContext({ baseURL: origin });
+  try {
+    await apiLogin(student, "student");
+    const chapter = await request.post(course + "/chapters", {
+      headers,
+      data: { title: "Lesson", published: true },
+    });
+    expect(chapter.status()).toBe(201);
+    const chapterId = (await chapter.json()).id;
+    const uploaded = await request.post(course + "/attachments", {
+      headers,
+      multipart: {
+        file: {
+          name: "notes.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("Course attachment"),
+        },
+      },
+    });
+    expect(uploaded.status()).toBe(201);
+    const fileId = (await uploaded.json()).id;
+    const admin = "/api/admin/courses";
+    // Expected statuses: anonymous, student who is not enrolled, admin.
+    const routes: [string, number[]][] = [
+      ["/api/health", [200, 200, 200]],
+      ["/api/courses", [200, 200, 200]],
+      [course, [200, 200, 200]],
+      ["/api/courses/missing", [404, 404, 404]],
+      [course + "/chapters/" + chapterId, [401, 403, 200]],
+      [course + "/attachments/" + fileId, [401, 403, 200]],
+      [admin, [401, 403, 200]],
+      [admin + "/" + courseId, [401, 403, 200]],
+      [admin + "/" + courseId + "/chapters/" + chapterId, [401, 403, 200]],
+    ];
+    for (const [path, statuses] of routes)
+      for (const [index, client] of [anonymous, student, request].entries()) {
+        const label = path + " as " + ["anonymous", "student", "admin"][index];
+        const get = await client.get(path);
+        expect(get.status(), "GET " + label).toBe(statuses[index]);
+        for (const options of [{}, { headers }]) {
+          const head = await client.head(path, options);
+          expect(head.status(), "HEAD " + label).toBe(statuses[index]);
+          expect((await head.body()).length, "HEAD " + label).toBe(0);
+          for (const name of ["content-type", "content-disposition"])
+            expect(head.headers()[name], "HEAD " + label).toBe(
+              get.headers()[name],
+            );
+        }
+      }
+    for (const response of [
+      await request.post("/api/courses", { data: { title: "No origin" } }),
+      await request.patch(course, { data: { title: "No origin" } }),
+      await request.delete(course),
+    ]) {
+      expect(response.status()).toBe(403);
+      expect(await response.json()).toEqual({
+        error: "Неприпустиме джерело запиту",
+      });
+    }
+  } finally {
+    await request.delete(course, { headers });
+    await student.dispose();
+    await anonymous.dispose();
+  }
+});
 test("validation errors are in Ukrainian", async ({ request }) => {
   await apiLogin(request);
   const headers = { Origin: origin };

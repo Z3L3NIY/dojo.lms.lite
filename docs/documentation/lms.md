@@ -137,13 +137,20 @@ JSON mutations мають `Content-Type: application/json` та `Origin: <APP_UR
 ресурс — 404; invalid input — 400 ([тексти помилок](#помилки-валідації)); duplicate registration/accepted resubmit —
 409; body >128 KiB — 413; auth throttle — 429. Відповіді API: private, no-store.
 
+Кожен маршрут GET приймає також HEAD, навіть якщо в таблиці вказано лише GET.
+HEAD не потребує `Origin`, перевіряє сесію та права так само, як GET, і повертає
+той самий HTTP-код без тіла, зокрема й для помилок. Наприклад,
+`HEAD /api/health` — `200`, а `HEAD /api/admin/courses` без сесії — `401`.
+POST, PATCH і DELETE без правильного `Origin` повертають `403` і
+`{"error":"Неприпустиме джерело запиту"}`.
+
 | Метод | URL | Поведінка |
 | --- | --- | --- |
 | POST | `/api/auth/sign-up` | `{name,email,password}`, автоматичний вхід |
 | POST | `/api/auth/sign-in` | `{email,password}` |
 | POST | `/api/auth/sign-out` | Відкликати сесію |
 | DELETE | `/api/users/:userId` | [Видалення користувача](#видалення-користувача) адміністратором |
-| GET | `/api/health` | `{status:"ok"}` — процес відповідає |
+| GET/HEAD | `/api/health` | `{status:"ok"}` — процес відповідає |
 | GET | `/api/courses?q=…` | Публічні курси |
 | GET | `/api/courses/:courseId` | Опис і назви published розділів |
 | POST/PATCH/DELETE | `/api/courses[/:courseId]` | Admin CRUD |
