@@ -122,7 +122,11 @@ export function Lesson({
             {submission ? (
               <div className="panel">
                 <strong>{statusLabels[submission.status]}</strong>
-                {submission.feedback ? <p>{submission.feedback}</p> : null}
+                {submission.feedback ? (
+                  <p style={{ whiteSpace: "pre-wrap" }}>
+                    {submission.feedback}
+                  </p>
+                ) : null}
                 {submission.status === "PENDING" ? (
                   <div className="prose" style={{ whiteSpace: "pre-wrap" }}>
                     {submission.content}

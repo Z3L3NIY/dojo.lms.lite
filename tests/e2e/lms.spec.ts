@@ -768,11 +768,12 @@ test('pending homework is read-only until the admin asks for a revision', async 
     '/api/courses/' + courseId + '/chapters/' + chapterId,
   );
   const submissionId = (await player.json()).submission.id as string;
+  const feedback = '**Add** an edge case\n\n<b>Then</b> rerun the tests';
   const review = await admin.patch(
     '/api/courses/' + courseId + '/reviews/' + submissionId,
     {
       headers: { Origin: origin },
-      data: { status: 'REVISION', feedback: 'Add an edge case' },
+      data: { status: 'REVISION', feedback },
     },
   );
   expect(review.status()).toBe(200);
@@ -782,7 +783,8 @@ test('pending homework is read-only until the admin asks for a revision', async 
   await expect(
     panel.getByText('Потрібне доопрацювання', { exact: true }),
   ).toBeVisible();
-  await expect(panel.getByText('Add an edge case')).toBeVisible();
+  // The comment is plain text with its line breaks too.
+  expect(await panel.locator('.panel').innerText()).toContain(feedback);
   await expect(answer).toHaveValue(first);
   await answer.fill('Improved answer');
   await panel
